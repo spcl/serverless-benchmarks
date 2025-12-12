@@ -74,6 +74,7 @@ class Language(str, Enum):
     NODEJS = "nodejs"
     CPP = "cpp"
     JAVA = "java"
+    RUST = "rust"
 
     @staticmethod
     def deserialize(val: str) -> Language:

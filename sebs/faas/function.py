@@ -575,6 +575,14 @@ class Variant:
 
         DEFAULT = "default"
 
+    class Rust(Enum):
+        """Rust runtime variants.
+
+        Currently only one variant.
+        """
+
+        DEFAULT = "default"
+
     @classmethod
     def for_language(cls, language: Language, val: str) -> Enum:
         """Deserialize a variant string for the given language."""
@@ -598,6 +606,7 @@ Variant._LANG_MAP = {
     Language.NODEJS: Variant.NodeJS,
     Language.JAVA: Variant.Java,
     Language.CPP: Variant.Cpp,
+    Language.RUST: Variant.Rust,
 }
 
 

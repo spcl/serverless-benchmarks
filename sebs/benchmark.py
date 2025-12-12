@@ -689,6 +689,7 @@ class Benchmark(LoggingBase):
             Language.NODEJS: ["*.js", "package.json"],
             Language.JAVA: ["*.java", "pom.xml"],
             Language.CPP: ["*.cpp", "*.hpp", "dependencies.json"],
+            Language.RUST: ["*.rs", "Cargo.toml", "Cargo.lock"],
         }
         NON_LANG_FILES = ["*.sh", "*.json"]
         selected_files = FILES[language] + NON_LANG_FILES
@@ -705,6 +706,14 @@ class Benchmark(LoggingBase):
             )
 
         files = matching(directory)
+        # For rust, also hash the src directory recursively
+        if language == Language.RUST:
+            src_dir = os.path.join(directory, "src")
+            for root, dirs, dir_files in os.walk(src_dir):
+                dirs.sort()
+                files.extend(
+                    os.path.join(root, file) for file in sorted(dir_files) if file.endswith(".rs")
+                )
         # Include variant overlay files (or patch) so that a change
         # to the variant directory invalidates the cached package.
         if variant != "default":
@@ -734,6 +743,8 @@ class Benchmark(LoggingBase):
             Language.NODEJS: ["*.js"],
             Language.JAVA: ["src"],
             Language.CPP: ["*.cpp", "*.hpp"],
+            # Rust doesn't use wrapper files
+            Language.RUST: [],
         }
         files: List[str] = []
         for pattern in WRAPPERS[self.language]:
@@ -819,6 +830,7 @@ class Benchmark(LoggingBase):
             Language.NODEJS: ["*.js", "package.json"],
             Language.JAVA: [],
             Language.CPP: ["*.cpp", "*.hpp", "dependencies.json"],
+            Language.RUST: ["Cargo.toml", "Cargo.lock"],
         }
         path = os.path.join(self.benchmark_path, self.language_name)
         if self.language == Language.JAVA:
@@ -828,6 +840,15 @@ class Benchmark(LoggingBase):
         for file_type in FILES[self.language]:
             for f in glob.glob(os.path.join(path, file_type)):
                 shutil.copy2(os.path.join(path, f), output_dir)
+
+        # For Rust, copy the entire src directory
+        if self.language == Language.RUST:
+            src_path = os.path.join(path, "src")
+            if os.path.exists(src_path):
+                dest_src = os.path.join(output_dir, "src")
+                if os.path.exists(dest_src):
+                    shutil.rmtree(dest_src)
+                shutil.copytree(src_path, dest_src)
 
         if self._language_variant != "default":
             variant_dir = os.path.join(path, self._language_variant)
@@ -1159,6 +1180,9 @@ class Benchmark(LoggingBase):
             self.add_deployment_package_java(output_dir)
         elif self.language == Language.CPP:
             self.add_deployment_package_cpp(output_dir)
+        elif self.language == Language.RUST:
+            # Rust dependencies are managed by Cargo, no additional packages needed
+            pass
         else:
             raise NotImplementedError
 
@@ -1302,6 +1326,7 @@ class Benchmark(LoggingBase):
                 Language.NODEJS: "package.json",
                 Language.CPP: "CMakeLists.txt",
                 Language.JAVA: "pom.xml",
+                Language.RUST: "Cargo.toml",
             }
             file = os.path.join(output_dir, PACKAGE_FILES[self.language])
             if os.path.exists(file):

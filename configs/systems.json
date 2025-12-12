@@ -199,6 +199,37 @@
         "deployment": {
           "files": [ "handler.cpp", "key-value.cpp", "key-value.hpp", "storage.cpp", "storage.hpp", "redis.hpp", "redis.cpp", "utils.cpp", "utils.hpp"]
         }
+      },
+      "rust": {
+        "base_images": {
+          "x64": {
+            "1.75": "amazonlinux:2023",
+            "1.76": "amazonlinux:2023",
+            "1.77": "amazonlinux:2023",
+            "1.78": "amazonlinux:2023",
+            "1.79": "amazonlinux:2023",
+            "1.80": "amazonlinux:2023",
+            "1.81": "amazonlinux:2023",
+            "1.82": "amazonlinux:2023"
+          },
+          "arm64": {
+            "1.75": "amazonlinux:2023",
+            "1.76": "amazonlinux:2023",
+            "1.77": "amazonlinux:2023",
+            "1.78": "amazonlinux:2023",
+            "1.79": "amazonlinux:2023",
+            "1.80": "amazonlinux:2023",
+            "1.81": "amazonlinux:2023",
+            "1.82": "amazonlinux:2023"
+          }
+        },
+        "images": [
+          "build"
+        ],
+        "deployment": {
+          "files": [],
+          "packages": {}
+        }
       }
     },
     "architecture": [

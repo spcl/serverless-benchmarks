@@ -242,9 +242,10 @@ class AWS(System):
         CONFIG_FILES = {
             Language.PYTHON: ["handler.py", "requirements.txt", ".python_packages"],
             Language.NODEJS: ["handler.js", "package.json", "package-lock.json", "node_modules"],
+            Language.RUST: ["bootstrap", "Cargo.toml", "Cargo.lock", "target"],
         }
 
-        if language in [Language.PYTHON, Language.NODEJS]:
+        if language in [Language.PYTHON, Language.NODEJS, Language.RUST]:
             package_config = CONFIG_FILES[language]
             function_dir = os.path.join(directory, "function")
             os.makedirs(function_dir)
@@ -310,6 +311,9 @@ class AWS(System):
         if language == Language.NODEJS:
             return f"{language}{language_version}.x"
         elif language == Language.CPP:
+            return "provided.al2023"
+        # Rust uses provided.al2023 runtime (custom runtime)
+        elif language == Language.RUST:
             return "provided.al2023"
         elif language == Language.JAVA:
             return f"{language}{language_version}"
@@ -414,6 +418,9 @@ class AWS(System):
                 create_function_params["Runtime"] = self.cloud_runtime(language, language_runtime)
                 if language == Language.JAVA:
                     create_function_params["Handler"] = "org.serverlessbench.Handler::handleRequest"
+                # Rust uses custom runtime with different handler
+                elif language == Language.RUST:
+                    create_function_params["Handler"] = "bootstrap"
                 else:
                     create_function_params["Handler"] = "handler.handler"
 
