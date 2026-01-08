@@ -2,13 +2,13 @@
 name = "sleep-benchmark"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.88"
 
-[[bin]]
-name = "bootstrap"
-path = "src/main.rs"
+# Note: This Cargo.toml only contains benchmark-specific dependencies.
+# Wrapper dependencies (lambda_http, aws-sdk-*, etc.) are provided by the wrapper Cargo.toml
+# and will be merged during the build process.
 
 [dependencies]
-lambda_runtime = "0.13"
+# Benchmark-specific dependencies only
+# serde is already in wrapper, but we can override features if needed
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-tokio = { version = "1", features = ["full"] }

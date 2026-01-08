@@ -261,6 +261,15 @@ class DockerContainer(LoggingBase):
         build_dir = os.path.join(directory, "build")
         os.makedirs(build_dir, exist_ok=True)
 
+        # For Rust, ensure bootstrap binary exists before building container image
+        if language == Language.RUST:
+            bootstrap_path = os.path.join(directory, "bootstrap")
+            if not os.path.exists(bootstrap_path):
+                raise RuntimeError(
+                    f"Rust bootstrap binary not found at {bootstrap_path}. "
+                    "The Rust build must complete successfully before container image creation."
+                )
+
         # Check if custom Dockerfile exists in directory (e.g., for C++)
         custom_dockerfile = os.path.join(directory, "Dockerfile")
         if os.path.exists(custom_dockerfile):
