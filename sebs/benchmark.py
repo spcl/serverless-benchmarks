@@ -1535,14 +1535,39 @@ class Benchmark(LoggingBase):
 
                     # Pass to output information on optimizing builds.
                     # Useful for AWS where packages have to obey size limits.
-                    for line in stdout.decode("utf-8").split("\n"):
+                    build_output = stdout.decode("utf-8")
+                    for line in build_output.split("\n"):
                         if "size" in line:
                             self.logging.info("Docker build: {}".format(line))
+
+                    # For Rust, check if bootstrap binary was created
+                    if self.language == Language.RUST:
+                        bootstrap_path = os.path.join(output_dir, "bootstrap")
+                        if not os.path.exists(bootstrap_path):
+                            self.logging.error("Rust build failed: bootstrap binary not found!")
+                            self.logging.error("Build output:\n{}".format(build_output[-2000:]))  # Last 2000 chars
+                            raise RuntimeError("Rust build failed: bootstrap binary not created")
                 except docker.errors.ContainerError as e:
                     self.logging.error("Package build failed!")
                     self.logging.error(f"Stderr: {e.stderr}")
                     self.logging.error(f"Docker mount volumes: {volumes}")
+                    # For Rust, also check bootstrap even if ContainerError occurred
+                    if self.language == Language.RUST:
+                        bootstrap_path = os.path.join(output_dir, "bootstrap")
+                        if not os.path.exists(bootstrap_path):
+                            self.logging.error("Rust bootstrap binary not found after Docker build failure!")
                     raise e from None
+            elif self.language == Language.RUST:
+                # Package file doesn't exist
+                error_msg = f"Package file {file} not found in {output_dir}"
+                self.logging.error(error_msg)
+                # List files in output_dir for debugging
+                files_in_dir = os.listdir(output_dir) if os.path.exists(output_dir) else []
+                self.logging.error(f"Files in output_dir: {files_in_dir}")
+                raise RuntimeError(
+                    f"{error_msg}. For Rust, Cargo.toml must exist after merging wrapper and benchmark files. "
+                    "Check that Cargo.toml merge completed successfully."
+                )
 
     def recalculate_code_size(self) -> float:
         """Recalculate and update the code package size.
