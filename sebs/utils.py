@@ -10,6 +10,7 @@ This module provides common utilities used throughout the framework, including:
 - Platform detection functions
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -120,6 +121,35 @@ class JSONSerializer(json.JSONEncoder):
                 return vars(o)
             except TypeError:
                 return str(o)
+
+
+def sha256_files(paths: List[str], root: str) -> str:
+    """SHA-256 over fixed-format `<file sha256>  <relpath>\\n` records in the given order.
+
+    Each file is hashed independently in chunks so path and content boundaries
+    cannot collide across distinct file sets.
+
+    Args:
+        paths: Files to hash
+        root: Directory the recorded paths are relative to
+
+    Returns:
+        str: SHA-256 hash as a hexadecimal string
+
+    Raises:
+        ValueError: If any relative path contains a newline
+    """
+    records = hashlib.sha256()
+    for path in paths:
+        relative = os.path.relpath(path, root)
+        if "\n" in relative or "\r" in relative:
+            raise ValueError(f"Unsupported newline in path: {relative!r}")
+        file_digest = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                file_digest.update(chunk)
+        records.update(f"{file_digest.hexdigest()}  {relative}\n".encode())
+    return records.hexdigest()
 
 
 def serialize(obj) -> str:
