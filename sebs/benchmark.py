@@ -929,56 +929,60 @@ class Benchmark(LoggingBase):
                         "init.sh failed (exit {}): {}".format(result.returncode, output)
                     )
 
-    def _merge_rust_cargo_toml(self, wrapper_cargo_path: str, benchmark_cargo_path: str, output_dir: str):
+    def _merge_rust_cargo_toml(
+        self, wrapper_cargo_path: str, benchmark_cargo_path: str, output_dir: str
+    ):
         """
         Merge benchmark Cargo.toml dependencies into wrapper Cargo.toml.
         The wrapper Cargo.toml is the base, and benchmark dependencies are added/merged.
         Uses simple string-based approach to extract and merge [dependencies] sections.
         """
         import re
-        
+
         # Ensure output_dir is absolute for consistent path handling
         output_dir = os.path.abspath(output_dir)
-        
-        with open(wrapper_cargo_path, 'r') as f:
+
+        with open(wrapper_cargo_path, "r") as f:
             wrapper_content = f.read()
-        
-        with open(benchmark_cargo_path, 'r') as f:
+
+        with open(benchmark_cargo_path, "r") as f:
             benchmark_content = f.read()
-        
+
         # Extract dependencies from benchmark Cargo.toml
-        deps_match = re.search(r'\[dependencies\](.*?)(?=\n\[|\Z)', benchmark_content, re.DOTALL)
+        deps_match = re.search(r"\[dependencies\](.*?)(?=\n\[|\Z)", benchmark_content, re.DOTALL)
         if not deps_match:
             # No dependencies in benchmark, just copy wrapper
             output_cargo = os.path.join(output_dir, "Cargo.toml")
-            with open(output_cargo, 'w') as f:
+            with open(output_cargo, "w") as f:
                 f.write(wrapper_content)
             return
-        
-        benchmark_deps_lines = deps_match.group(1).strip().split('\n')
-        
+
+        benchmark_deps_lines = deps_match.group(1).strip().split("\n")
+
         # Extract existing dependency names from wrapper to avoid duplicates
-        wrapper_deps_match = re.search(r'\[dependencies\](.*?)(?=\n\[|\Z)', wrapper_content, re.DOTALL)
+        wrapper_deps_match = re.search(
+            r"\[dependencies\](.*?)(?=\n\[|\Z)", wrapper_content, re.DOTALL
+        )
         existing_deps = set()
         if wrapper_deps_match:
-            for line in wrapper_deps_match.group(1).split('\n'):
+            for line in wrapper_deps_match.group(1).split("\n"):
                 line = line.strip()
-                if line and not line.startswith('#'):
+                if line and not line.startswith("#"):
                     # Extract dependency name (before = or {)
-                    dep_name = re.split(r'[=\s{]+', line)[0].strip()
+                    dep_name = re.split(r"[=\s{]+", line)[0].strip()
                     if dep_name:
                         existing_deps.add(dep_name)
-        
+
         # Add benchmark dependencies that aren't already in wrapper
         new_deps = []
         for line in benchmark_deps_lines:
             line = line.strip()
-            if line and not line.startswith('#'):
-                dep_name = re.split(r'[=\s{]+', line)[0].strip()
+            if line and not line.startswith("#"):
+                dep_name = re.split(r"[=\s{]+", line)[0].strip()
                 if dep_name and dep_name not in existing_deps:
                     new_deps.append(line)
                     existing_deps.add(dep_name)
-        
+
         # Merge dependencies into wrapper content
         if new_deps:
             if wrapper_deps_match:
@@ -986,39 +990,41 @@ class Benchmark(LoggingBase):
                 deps_section_start = wrapper_deps_match.start()
                 deps_section_end = wrapper_deps_match.end()
                 deps_content = wrapper_deps_match.group(1)
-                
+
                 # Build merged dependencies section
                 merged_deps = deps_content.rstrip()
                 for dep_line in new_deps:
-                    merged_deps += '\n' + dep_line
-                merged_deps += '\n'
-                
+                    merged_deps += "\n" + dep_line
+                merged_deps += "\n"
+
                 # Reconstruct wrapper content with merged dependencies
                 merged_content = (
-                    wrapper_content[:deps_section_start] +
-                    '[dependencies]' + merged_deps +
-                    wrapper_content[deps_section_end:]
+                    wrapper_content[:deps_section_start]
+                    + "[dependencies]"
+                    + merged_deps
+                    + wrapper_content[deps_section_end:]
                 )
             else:
                 # Add [dependencies] section if it doesn't exist
-                if not wrapper_content.endswith('\n'):
-                    wrapper_content += '\n'
-                merged_content = wrapper_content + '\n[dependencies]\n'
+                if not wrapper_content.endswith("\n"):
+                    wrapper_content += "\n"
+                merged_content = wrapper_content + "\n[dependencies]\n"
                 for dep_line in new_deps:
-                    merged_content += dep_line + '\n'
+                    merged_content += dep_line + "\n"
         else:
             merged_content = wrapper_content
-        
+
         # Write merged Cargo.toml (output_dir is already absolute)
         output_cargo = os.path.join(output_dir, "Cargo.toml")
         # Ensure directory exists
         os.makedirs(output_dir, exist_ok=True)
-        with open(output_cargo, 'w') as f:
+        with open(output_cargo, "w") as f:
             f.write(merged_content)
             f.flush()
             os.fsync(f.fileno())  # Force write to disk
         # Verify it was written (with a small delay for filesystem sync)
         import time
+
         time.sleep(0.01)  # Small delay for filesystem to sync
         if not os.path.exists(output_cargo):
             # Try to get more info about what went wrong
@@ -1026,7 +1032,8 @@ class Benchmark(LoggingBase):
             raise RuntimeError(
                 f"Failed to write merged Cargo.toml to {output_cargo}. "
                 f"Parent directory exists: {os.path.exists(parent_dir)}, "
-                f"Parent directory contents: {os.listdir(parent_dir) if os.path.exists(parent_dir) else 'N/A'}"
+                "Parent directory contents: "
+                f"{os.listdir(parent_dir) if os.path.exists(parent_dir) else 'N/A'}"
             )
 
     def add_deployment_files(self, output_dir: str) -> None:
@@ -1065,26 +1072,34 @@ class Benchmark(LoggingBase):
             else:
                 if not os.path.exists(destination):
                     shutil.copy2(file, destination)
-        
+
         # For Rust, merge Cargo.toml files after copying other wrapper files
         if self.language == Language.RUST:
             # Ensure output_dir is absolute for consistent path handling
             output_dir_abs = os.path.abspath(output_dir)
             wrapper_cargo = os.path.join(handlers_dir, "Cargo.toml")
             benchmark_cargo = os.path.join(output_dir_abs, "Cargo.toml")
-            self.logging.info(f"Rust Cargo.toml merge: wrapper={wrapper_cargo} (exists: {os.path.exists(wrapper_cargo)}), benchmark={benchmark_cargo} (exists: {os.path.exists(benchmark_cargo)})")
+            self.logging.info(
+                f"Rust Cargo.toml merge: wrapper={wrapper_cargo} "
+                f"(exists: {os.path.exists(wrapper_cargo)}), benchmark={benchmark_cargo} "
+                f"(exists: {os.path.exists(benchmark_cargo)})"
+            )
             if os.path.exists(wrapper_cargo) and os.path.exists(benchmark_cargo):
                 # Merge dependencies from benchmark Cargo.toml into wrapper Cargo.toml
                 self.logging.info("Merging Rust Cargo.toml files")
-                # The merge function reads benchmark_cargo and writes merged content to output_dir/Cargo.toml
+                # The merge function reads benchmark_cargo and writes merged content
+                # to output_dir/Cargo.toml
                 # Since benchmark_cargo IS output_dir/Cargo.toml, the merge overwrites it
-                # So we don't need to remove benchmark_cargo - it's already been overwritten with merged content
+                # So we don't need to remove benchmark_cargo - it's already been
+                # overwritten with merged content
                 self._merge_rust_cargo_toml(wrapper_cargo, benchmark_cargo, output_dir_abs)
                 merged_path = os.path.join(output_dir_abs, "Cargo.toml")
                 # The merge function should have raised an error if it failed, but verify anyway
                 if not os.path.exists(merged_path):
                     # List directory contents for debugging
-                    dir_contents = os.listdir(output_dir_abs) if os.path.exists(output_dir_abs) else []
+                    dir_contents = (
+                        os.listdir(output_dir_abs) if os.path.exists(output_dir_abs) else []
+                    )
                     raise RuntimeError(
                         f"Merged Cargo.toml was not created at {merged_path}. "
                         f"Directory contents: {dir_contents}"
@@ -1098,15 +1113,20 @@ class Benchmark(LoggingBase):
             elif os.path.exists(benchmark_cargo):
                 # Only benchmark Cargo.toml exists, copy it (shouldn't happen normally)
                 benchmark_dest = os.path.join(output_dir_abs, "Cargo.toml")
-                self.logging.warning(f"Only benchmark Cargo.toml exists, copying to {benchmark_dest}")
+                self.logging.warning(
+                    f"Only benchmark Cargo.toml exists, copying to {benchmark_dest}"
+                )
                 # Keep it as-is since wrapper should always exist
             else:
-                self.logging.error(f"Neither wrapper nor benchmark Cargo.toml found! Wrapper: {wrapper_cargo}, Benchmark: {benchmark_cargo}")
+                self.logging.error(
+                    "Neither wrapper nor benchmark Cargo.toml found! "
+                    f"Wrapper: {wrapper_cargo}, Benchmark: {benchmark_cargo}"
+                )
                 raise RuntimeError(
-                    f"Cargo.toml not found: wrapper at {wrapper_cargo} or benchmark at {benchmark_cargo}. "
+                    f"Cargo.toml not found: wrapper at {wrapper_cargo} "
+                    f"or benchmark at {benchmark_cargo}. "
                     "Both should exist for Rust builds."
                 )
-
 
     def add_deployment_package_python(self, output_dir: str) -> None:
         """Export the benchmark's uv lockfile into a hash-pinned requirements.txt.
@@ -1545,7 +1565,9 @@ class Benchmark(LoggingBase):
                         bootstrap_path = os.path.join(output_dir, "bootstrap")
                         if not os.path.exists(bootstrap_path):
                             self.logging.error("Rust build failed: bootstrap binary not found!")
-                            self.logging.error("Build output:\n{}".format(build_output[-2000:]))  # Last 2000 chars
+                            self.logging.error(
+                                "Build output:\n{}".format(build_output[-2000:])
+                            )  # Last 2000 chars
                             raise RuntimeError("Rust build failed: bootstrap binary not created")
                 except docker.errors.ContainerError as e:
                     self.logging.error("Package build failed!")
@@ -1555,7 +1577,9 @@ class Benchmark(LoggingBase):
                     if self.language == Language.RUST:
                         bootstrap_path = os.path.join(output_dir, "bootstrap")
                         if not os.path.exists(bootstrap_path):
-                            self.logging.error("Rust bootstrap binary not found after Docker build failure!")
+                            self.logging.error(
+                                "Rust bootstrap binary not found after Docker build failure!"
+                            )
                     raise e from None
             elif self.language == Language.RUST:
                 # Package file doesn't exist
@@ -1565,7 +1589,8 @@ class Benchmark(LoggingBase):
                 files_in_dir = os.listdir(output_dir) if os.path.exists(output_dir) else []
                 self.logging.error(f"Files in output_dir: {files_in_dir}")
                 raise RuntimeError(
-                    f"{error_msg}. For Rust, Cargo.toml must exist after merging wrapper and benchmark files. "
+                    f"{error_msg}. For Rust, Cargo.toml must exist after merging wrapper "
+                    "and benchmark files. "
                     "Check that Cargo.toml merge completed successfully."
                 )
 
@@ -1657,11 +1682,15 @@ class Benchmark(LoggingBase):
         self.add_deployment_files(self._output_dir)
         self.add_deployment_package(self._output_dir)
 
-        # For Rust, remove any existing Cargo.lock to ensure it's regenerated with correct constraints
+        # For Rust, remove any existing Cargo.lock to ensure it's regenerated
+        # with correct constraints
         if self.language == Language.RUST:
             cargo_lock = os.path.join(self._output_dir, "Cargo.lock")
             if os.path.exists(cargo_lock):
-                self.logging.info(f"Removing existing Cargo.lock at {cargo_lock} to ensure regeneration with correct dependency versions")
+                self.logging.info(
+                    f"Removing existing Cargo.lock at {cargo_lock} to ensure regeneration "
+                    "with correct dependency versions"
+                )
                 os.remove(cargo_lock)
 
         """
@@ -1753,7 +1782,10 @@ class Benchmark(LoggingBase):
             if self.language == Language.RUST:
                 bootstrap_path = os.path.join(self._output_dir, "bootstrap")
                 if not os.path.exists(bootstrap_path):
-                    self.logging.error(f"Rust bootstrap binary not found at {bootstrap_path} after install_dependencies!")
+                    self.logging.error(
+                        f"Rust bootstrap binary not found at {bootstrap_path} "
+                        "after install_dependencies!"
+                    )
                     raise RuntimeError(
                         f"Rust build failed: bootstrap binary not created at {bootstrap_path}. "
                         "Check Docker build logs above for compilation errors."
