@@ -706,14 +706,13 @@ class Benchmark(LoggingBase):
             )
 
         files = matching(directory)
-        # For rust, also hash the src directory recursively
+        # For rust, also hash the src directory recursively, with all files that the
+        # crate may embed, e.g., templates included with include_str!.
         if language == Language.RUST:
             src_dir = os.path.join(directory, "src")
             for root, dirs, dir_files in os.walk(src_dir):
                 dirs.sort()
-                files.extend(
-                    os.path.join(root, file) for file in sorted(dir_files) if file.endswith(".rs")
-                )
+                files.extend(os.path.join(root, file) for file in sorted(dir_files))
         # Include variant overlay files (or patch) so that a change
         # to the variant directory invalidates the cached package.
         if variant != "default":
