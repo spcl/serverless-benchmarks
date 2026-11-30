@@ -1049,7 +1049,7 @@ class Benchmark(LoggingBase):
 
     def add_deployment_package_dotnet(self, output_dir: str) -> None:
         """Extend benchmark's function.csproj with system-specific packages and the
-        language variant's build properties, both defined in systems.json.
+        language variant's packages and build properties, all defined in systems.json.
 
         Args:
             output_dir: benchmark directory containing function.csproj to modify
@@ -1061,9 +1061,12 @@ class Benchmark(LoggingBase):
         with open(csproj_path, "r") as f:
             csproj_content = f.read()
 
-        packages = self._system_config.deployment_packages(
-            self._deployment_name, self.language_name
-        )
+        packages = {
+            **self._system_config.deployment_packages(self._deployment_name, self.language_name),
+            **self._system_config.deployment_variant_packages(
+                self._deployment_name, self.language_name, self._language_variant
+            ),
+        }
 
         package_items = ""
         for name, version in packages.items():

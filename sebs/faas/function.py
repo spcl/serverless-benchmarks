@@ -579,10 +579,12 @@ class Variant:
     class Dotnet(Enum):
         """.NET runtime variants.
         R2R compiles the code ahead of time with ReadyToRun.
+        NATIVE_AOT compiles it into a native executable.
         """
 
         DEFAULT = "default"
         R2R = "r2r"
+        NATIVE_AOT = "native-aot"
 
     @classmethod
     def for_language(cls, language: Language, val: str) -> Enum:

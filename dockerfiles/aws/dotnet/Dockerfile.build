@@ -6,8 +6,8 @@ ENV DOTNET_VERSION=${VERSION}
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# shadow-utils provides useradd and groupmod for the entrypoint.
-RUN dnf install -y shadow-utils tar gzip && dnf clean all
+# shadow-utils provides useradd and groupmod for the entrypoint; Native AOT links with clang.
+RUN dnf install -y shadow-utils tar gzip clang zlib-devel && dnf clean all
 
 # The base image has only the runtime. SDK releases and checksums:
 # https://builds.dotnet.microsoft.com/dotnet/release-metadata/<version>.0/releases.json

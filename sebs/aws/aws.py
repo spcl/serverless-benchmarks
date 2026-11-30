@@ -359,6 +359,13 @@ class AWS(System):
         benchmark = code_package.benchmark
         language = code_package.language
         language_runtime = code_package.language_version
+        variant_runtime = self.system_config.deployment_variant_runtime(
+            self.name(), code_package.language_name, code_package.language_variant
+        )
+        if variant_runtime and system_variant.is_container:
+            raise NotImplementedError(
+                f"Variant {code_package.language_variant} is not supported in containers."
+            )
         timeout = code_package.benchmark_config.timeout
         memory = code_package.benchmark_config.memory
         code_size = code_package.code_size
@@ -427,7 +434,9 @@ class AWS(System):
                         "S3Key": code_prefix,
                     }
 
-                create_function_params["Runtime"] = self.cloud_runtime(language, language_runtime)
+                create_function_params["Runtime"] = variant_runtime or self.cloud_runtime(
+                    language, language_runtime
+                )
                 if language == Language.JAVA:
                     create_function_params["Handler"] = "org.serverlessbench.Handler::handleRequest"
                 elif language == Language.DOTNET:

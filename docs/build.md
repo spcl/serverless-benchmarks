@@ -80,7 +80,7 @@ However, we still create a small zip package containing only the main handler; i
 
 SeBS supports **language variants** — alternative runtimes or engines for the same language.
 Examples include `bun` and `llrt` for Node.js, `pypy` for Python, and `c2` for Java and `r2r`
-for .NET on AWS.
+and `native-aot` for .NET on AWS.
 Each variant runs the same benchmark source code (or a lightly adapted version of it) inside a
 different runtime environment, enabling direct performance comparisons between runtimes.
 
@@ -207,6 +207,11 @@ variant compiles the code ahead of time with ReadyToRun:
   "r2r": { "PublishReadyToRun": "true" }
 }
 ```
+
+The `native-aot` variant compiles the code into a native executable, which runs on the custom
+runtime set in `variant_runtime`, with Lambda's runtime client added through `variant_packages`.
+It supports only code packages built on a machine of the target architecture, since Native AOT
+cannot cross-compile, and runs with invariant globalization, since the custom runtime has no ICU.
 
 ---
 

@@ -221,7 +221,23 @@
           "variant_build_properties": {
             "r2r": {
               "PublishReadyToRun": "true"
+            },
+            "native-aot": {
+              "PublishAot": "true",
+              "OutputType": "Exe",
+              "AssemblyName": "bootstrap",
+              "DefineConstants": "$(DefineConstants);NATIVE_AOT",
+              "InvariantGlobalization": "true",
+              "DebugType": "none"
             }
+          },
+          "variant_packages": {
+            "native-aot": {
+              "Amazon.Lambda.RuntimeSupport": "2.3.1"
+            }
+          },
+          "variant_runtime": {
+            "native-aot": "provided.al2023"
           }
         }
       }

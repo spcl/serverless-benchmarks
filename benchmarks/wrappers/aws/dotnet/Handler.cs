@@ -10,6 +10,10 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Amazon.Lambda.Core;
+#if NATIVE_AOT
+using System.Threading.Tasks;
+using Amazon.Lambda.RuntimeSupport;
+#endif
 
 namespace ServerlessBench;
 
@@ -23,6 +27,15 @@ public class Handler
     // Skip HTML-safe escaping, matching the other wrappers' output.
     private static readonly JsonSerializerOptions JsonOptions =
         new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+#if NATIVE_AOT
+    // The native-aot variant is a custom runtime, which has to poll Lambda for invocations itself
+    public static async Task Main()
+    {
+        Func<Stream, ILambdaContext, Stream> handler = new Handler().HandleRequest;
+        await LambdaBootstrapBuilder.Create(handler).Build().RunAsync();
+    }
+#endif
 
     public Stream HandleRequest(Stream input, ILambdaContext context)
     {

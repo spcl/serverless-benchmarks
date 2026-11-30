@@ -2,6 +2,8 @@
 
 ### Features
 
+* `native-aot` variant for .NET on AWS: compiles the code into a native executable that runs on Lambda's custom runtime. A variant can add packages through `variant_packages` and run on another runtime through `variant_runtime` in `configs/systems.json`.
+
 * `r2r` variant for .NET on AWS: compiles the code ahead of time with ReadyToRun, set through `variant_build_properties` in `configs/systems.json`.
 
 * `c2` variant for Java on AWS: runs the JVM with its full JIT instead of Lambda's default C1 compiler only. A variant can set its functions' environment variables through `variant_environment` in `configs/systems.json`, AWS function names include the variant, so it runs next to the default, and a variant without its own code directory uses the default code.
