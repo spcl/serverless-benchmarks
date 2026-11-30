@@ -13,6 +13,7 @@ import os
 import shutil
 import time
 import uuid
+import zipfile
 from typing import cast, Dict, List, Optional, Tuple, Type, Union  # noqa
 
 import boto3
@@ -225,6 +226,17 @@ class AWS(System):
             - Size of the package in bytes
         """
 
+        if language == Language.JAVA and os.path.exists(os.path.join(directory, "bootstrap")):
+            # Native image: Lambda's custom runtime starts bootstrap, which runs the executable
+            benchmark_archive = os.path.join(directory, f"{benchmark}.zip")
+            with zipfile.ZipFile(benchmark_archive, "w", zipfile.ZIP_DEFLATED) as archive:
+                for name in ["bootstrap", "function"]:
+                    archive.write(os.path.join(directory, name), name)
+            bytes_size = os.path.getsize(benchmark_archive)
+            self.logging.info("Created {} archive".format(benchmark_archive))
+            self.logging.info("Zip archive size {:2f} MB".format(bytes_size / 1024.0 / 1024.0))
+            return (benchmark_archive, bytes_size)
+
         if language == Language.JAVA:
             jar_path = os.path.join(directory, "target", "function.jar")
             bytes_size = os.path.getsize(jar_path)
@@ -343,6 +355,13 @@ class AWS(System):
         benchmark = code_package.benchmark
         language = code_package.language
         language_runtime = code_package.language_version
+        variant_runtime = self.system_config.deployment_variant_runtime(
+            self.name(), code_package.language_name, code_package.language_variant
+        )
+        if variant_runtime and system_variant.is_container:
+            raise NotImplementedError(
+                f"Variant {code_package.language_variant} is not supported in containers."
+            )
         timeout = code_package.benchmark_config.timeout
         memory = code_package.benchmark_config.memory
         code_size = code_package.code_size
@@ -411,7 +430,9 @@ class AWS(System):
                         "S3Key": code_prefix,
                     }
 
-                create_function_params["Runtime"] = self.cloud_runtime(language, language_runtime)
+                create_function_params["Runtime"] = variant_runtime or self.cloud_runtime(
+                    language, language_runtime
+                )
                 if language == Language.JAVA:
                     create_function_params["Handler"] = "org.serverlessbench.Handler::handleRequest"
                 else:

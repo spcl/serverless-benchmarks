@@ -2,6 +2,8 @@
 
 ### Features
 
+* `native-image` variant for Java 25 on AWS: compiles the code into a native executable with GraalVM Native Image that runs on Lambda's custom runtime. A variant can add packages through `variant_packages` and run on another runtime through `variant_runtime` in `configs/systems.json`.
+
 * `c2` variant for Java on AWS: runs the JVM with its full JIT instead of Lambda's default C1 compiler only. A variant can set its functions' environment variables through `variant_environment` in `configs/systems.json`, AWS function names include the variant, so it runs next to the default, and a variant without its own code directory uses the default code.
 
 * Cold start enforcement for the local deployment: SeBS replaces the function container, and the local function servers report the first invocation of a container as cold. Requires the updated local run images.

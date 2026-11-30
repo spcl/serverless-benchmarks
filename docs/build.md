@@ -79,7 +79,8 @@ However, we still create a small zip package containing only the main handler; i
 ## Language Variants
 
 SeBS supports **language variants** — alternative runtimes or engines for the same language.
-Examples include `bun` and `llrt` for Node.js, `pypy` for Python, and `c2` for Java on AWS.
+Examples include `bun` and `llrt` for Node.js, `pypy` for Python, and `c2` and `native-image`
+for Java on AWS.
 Each variant runs the same benchmark source code (or a lightly adapted version of it) inside a
 different runtime environment, enabling direct performance comparisons between runtimes.
 
@@ -197,6 +198,14 @@ the JVM with its full JIT, since Lambda limits Java to the C1 compiler by defaul
   "c2": { "JAVA_TOOL_OPTIONS": "-XX:+TieredCompilation" }
 }
 ```
+
+Java's `native-image` variant compiles the code into a native executable with GraalVM Native
+Image, which runs on the custom runtime set in `variant_runtime`, with Lambda's runtime client
+added through `variant_packages`. Native Image needs the code's use of reflection, JNI and
+resources declared: the wrapper's declarations in `META-INF/native-image` were recorded with
+GraalVM's tracing agent. The variant needs Java 25, whose build image includes GraalVM, and
+supports only code packages built on a machine of the target architecture, since Native Image
+cannot cross-compile.
 
 ---
 

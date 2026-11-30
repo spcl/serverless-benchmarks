@@ -132,6 +132,38 @@ class SeBSConfig:
         deployment = self._system_config[deployment_name]["languages"][language_name]["deployment"]
         return deployment.get("variant_environment", {}).get(variant, {})
 
+    def deployment_variant_packages(
+        self, deployment_name: str, language_name: str, variant: str
+    ) -> Dict[str, str]:
+        """Get the packages that a language variant adds to the deployment packages.
+
+        Args:
+            deployment_name (str): Name of the deployment platform (e.g., 'aws', 'azure').
+            language_name (str): Programming language name (e.g., 'java').
+            variant (str): Language variant (e.g., 'native-image').
+
+        Returns:
+            Dict[str, str]: Package names mapped to versions, empty if the variant adds none.
+        """
+        deployment = self._system_config[deployment_name]["languages"][language_name]["deployment"]
+        return deployment.get("variant_packages", {}).get(variant, {})
+
+    def deployment_variant_runtime(
+        self, deployment_name: str, language_name: str, variant: str
+    ) -> Optional[str]:
+        """Get the platform runtime that a language variant runs on instead of the default.
+
+        Args:
+            deployment_name (str): Name of the deployment platform (e.g., 'aws', 'azure').
+            language_name (str): Programming language name (e.g., 'java').
+            variant (str): Language variant (e.g., 'native-image').
+
+        Returns:
+            Optional[str]: Runtime name (e.g., 'provided.al2023'), None for the default runtime.
+        """
+        deployment = self._system_config[deployment_name]["languages"][language_name]["deployment"]
+        return deployment.get("variant_runtime", {}).get(variant)
+
     def docker_image_types(self, deployment_name: str, language_name: str) -> List[str]:
         """Get available Docker image types for a deployment and language.
 

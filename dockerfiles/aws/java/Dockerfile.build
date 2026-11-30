@@ -18,6 +18,23 @@ RUN curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.6/binaries/apac
     ln -s /opt/apache-maven-3.9.6 /opt/maven && \
     ln -s /opt/maven/bin/mvn /usr/local/bin/mvn
 ENV PATH=/opt/maven/bin:$PATH
+# GraalVM for the native-image variant, only for Java 25. Releases and checksums:
+# https://github.com/graalvm/graalvm-ce-builds/releases
+RUN if [ "${VERSION}" = "25" ]; then \
+      case "$(uname -m)" in \
+        x86_64) GRAALVM_ARCH=x64; \
+                GRAALVM_SHA256=e0be791c8fda4d03b6b0a0cb824fef3149736170057b3a515252b44419606af0 ;; \
+        aarch64) GRAALVM_ARCH=aarch64; \
+                 GRAALVM_SHA256=b4580d9f223d0a4b3a1757e58b18ff4c1db950e67e105fc5cb741457d2384a71 ;; \
+      esac && \
+      dnf install -y gcc glibc-devel zlib-devel && dnf clean all && \
+      curl -fsSL -o /tmp/graalvm.tar.gz \
+        "https://github.com/graalvm/graalvm-ce-builds/releases/download/jdk-25.0.2/graalvm-community-jdk-25.0.2_linux-${GRAALVM_ARCH}_bin.tar.gz" && \
+      echo "${GRAALVM_SHA256}  /tmp/graalvm.tar.gz" | sha256sum -c - && \
+      mkdir -p /opt/graalvm && \
+      tar -C /opt/graalvm --strip-components=1 -xzf /tmp/graalvm.tar.gz && \
+      rm /tmp/graalvm.tar.gz; \
+    fi
 ENV GOSU_VERSION 1.14
 # https://github.com/tianon/gosu/releases/tag/1.14
 # key https://keys.openpgp.org/search?q=tianon%40debian.org
