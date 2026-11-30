@@ -170,7 +170,20 @@
             "com.amazonaws:aws-lambda-java-core": "1.2.3",
             "com.fasterxml.jackson.core:jackson-databind": "2.17.1"
           },
-          "module_packages": {}
+          "module_packages": {},
+          "variant_environment": {
+            "c2": {
+              "JAVA_TOOL_OPTIONS": "-XX:+TieredCompilation"
+            }
+          },
+          "variant_packages": {
+            "native-image": {
+              "com.amazonaws:aws-lambda-java-runtime-interface-client": "2.12.2"
+            }
+          },
+          "variant_runtime": {
+            "native-image": "provided.al2023"
+          }
         }
       },
       "cpp": {

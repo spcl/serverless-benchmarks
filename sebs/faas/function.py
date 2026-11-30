@@ -561,10 +561,13 @@ class Variant:
 
     class Java(Enum):
         """Java runtime variants.
-        Currently only JDK.
+        C2 runs the JVM with its full JIT on platforms that default to C1 only.
+        NATIVE_IMAGE compiles the code into a native executable with GraalVM Native Image.
         """
 
         DEFAULT = "default"
+        C2 = "c2"
+        NATIVE_IMAGE = "native-image"
 
     class Cpp(Enum):
         """Cpp runtime variants.

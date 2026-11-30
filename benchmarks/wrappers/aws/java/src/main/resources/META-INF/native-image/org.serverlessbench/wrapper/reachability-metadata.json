@@ -1,0 +1,268 @@
+{
+  "reflection": [
+    {
+      "type": "com.amazonaws.lambda.thirdparty.com.fasterxml.jackson.databind.deser.BeanDeserializerModifier[]"
+    },
+    {
+      "type": "com.amazonaws.lambda.thirdparty.com.fasterxml.jackson.databind.deser.Deserializers[]"
+    },
+    {
+      "type": "com.amazonaws.lambda.thirdparty.com.fasterxml.jackson.databind.deser.KeyDeserializers[]"
+    },
+    {
+      "type": "com.amazonaws.lambda.thirdparty.com.fasterxml.jackson.databind.deser.ValueInstantiators[]"
+    },
+    {
+      "type": "com.amazonaws.lambda.thirdparty.com.fasterxml.jackson.databind.ext.Java7SupportImpl",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.amazonaws.lambda.thirdparty.com.fasterxml.jackson.databind.ser.BeanSerializerModifier[]"
+    },
+    {
+      "type": "com.amazonaws.lambda.thirdparty.com.fasterxml.jackson.databind.ser.Serializers[]"
+    },
+    {
+      "type": "com.amazonaws.services.lambda.runtime.LambdaRuntime",
+      "fields": [
+        {
+          "name": "logger"
+        }
+      ]
+    },
+    {
+      "type": "com.amazonaws.services.lambda.runtime.api.client.AWSLambda",
+      "jniAccessible": true,
+      "methods": [
+        {
+          "name": "main",
+          "parameterTypes": [
+            "java.lang.String[]"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.amazonaws.services.lambda.runtime.api.client.runtimeapi.dto.ErrorRequest",
+      "fields": [
+        {
+          "name": "errorMessage"
+        },
+        {
+          "name": "errorType"
+        },
+        {
+          "name": "stackTrace"
+        }
+      ]
+    },
+    {
+      "type": "com.amazonaws.services.lambda.runtime.api.client.runtimeapi.dto.InvocationRequest",
+      "unsafeAllocated": true,
+      "jniAccessible": true,
+      "fields": [
+        {
+          "name": "clientContext"
+        },
+        {
+          "name": "cognitoIdentity"
+        },
+        {
+          "name": "content"
+        },
+        {
+          "name": "deadlineTimeInMs"
+        },
+        {
+          "name": "id"
+        },
+        {
+          "name": "invocationId"
+        },
+        {
+          "name": "invokedFunctionArn"
+        },
+        {
+          "name": "tenantId"
+        },
+        {
+          "name": "xrayTraceId"
+        }
+      ]
+    },
+    {
+      "type": "com.amazonaws.services.lambda.runtime.api.client.runtimeapi.dto.StackElement"
+    },
+    {
+      "type": "com.amazonaws.services.lambda.runtime.api.client.runtimeapi.dto.XRayErrorCause",
+      "fields": [
+        {
+          "name": "exceptions"
+        },
+        {
+          "name": "paths"
+        },
+        {
+          "name": "working_directory"
+        }
+      ]
+    },
+    {
+      "type": "com.amazonaws.services.lambda.runtime.api.client.runtimeapi.dto.XRayException",
+      "fields": [
+        {
+          "name": "message"
+        },
+        {
+          "name": "stack"
+        },
+        {
+          "name": "type"
+        }
+      ]
+    },
+    {
+      "type": "com.fasterxml.jackson.databind.ext.Java7SupportImpl",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.io.Serializable"
+    },
+    {
+      "type": "java.lang.Boolean",
+      "jniAccessible": true,
+      "methods": [
+        {
+          "name": "getBoolean",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "java.lang.Class",
+      "methods": [
+        {
+          "name": "isRecord",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.lang.ClassLoader",
+      "fields": [
+        {
+          "name": "classLoaderValueMap"
+        }
+      ]
+    },
+    {
+      "type": "java.lang.Comparable"
+    },
+    {
+      "type": "java.lang.Double"
+    },
+    {
+      "type": "java.lang.Number"
+    },
+    {
+      "type": "java.lang.String[]"
+    },
+    {
+      "type": "java.lang.constant.Constable"
+    },
+    {
+      "type": "java.lang.constant.ConstantDesc"
+    },
+    {
+      "type": "java.lang.reflect.RecordComponent"
+    },
+    {
+      "type": "java.sql.Date"
+    },
+    {
+      "type": "jdk.internal.misc.Unsafe"
+    },
+    {
+      "type": "jdk.internal.module.IllegalAccessLogger"
+    },
+    {
+      "type": "org.serverlessbench.Handler",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        },
+        {
+          "name": "handleRequest",
+          "parameterTypes": [
+            "java.util.Map",
+            "com.amazonaws.services.lambda.runtime.Context"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.misc.Unsafe",
+      "fields": [
+        {
+          "name": "theUnsafe"
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.NativePRNG",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.security.SecureRandomParameters"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.text.resources.cldr.FormatData"
+    },
+    {
+      "type": "sun.text.resources.cldr.FormatData_en"
+    },
+    {
+      "type": "sun.text.resources.cldr.FormatData_en_US"
+    },
+    {
+      "type": "sun.util.resources.cldr.CalendarData"
+    }
+  ],
+  "resources": [
+    {
+      "glob": "META-INF/services/com.amazonaws.services.lambda.runtime.CustomPojoSerializer"
+    },
+    {
+      "glob": "META-INF/services/java.net.spi.URLStreamHandlerProvider"
+    },
+    {
+      "glob": "jni/libaws-lambda-jni.linux-*.so"
+    }
+  ]
+}

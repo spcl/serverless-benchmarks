@@ -803,16 +803,10 @@ class Benchmark(LoggingBase):
         if os.path.exists(nodejs_package_json):
             shutil.copy2(nodejs_package_json, os.path.join(output_dir, "package.json"))
 
-        if self._language_variant != "default":
-            variant_dir = os.path.join(path, self._language_variant)
-            if not os.path.isdir(variant_dir):
-                raise RuntimeError(
-                    "Variant directory not found for benchmark {} language {} "
-                    "variant {}: {}".format(
-                        self.benchmark, self.language_name, self._language_variant, variant_dir
-                    )
-                )
-
+        # A variant without its own directory, e.g. one that changes only the build, uses the
+        # default code
+        variant_dir = os.path.join(path, self._language_variant)
+        if self._language_variant != "default" and os.path.isdir(variant_dir):
             patch_file = os.path.join(variant_dir, "patch.diff")
             if os.path.exists(patch_file):
                 # Patch-based variant: a unified diff (patch.diff) is applied on top of the
@@ -998,8 +992,8 @@ class Benchmark(LoggingBase):
         </dependency>"""
 
     def add_deployment_package_java(self, output_dir: str):
-        """Extend benchmark's pom.xml with system-specific packages.
-        All Java dependencies for each platform are defined in systems.json.
+        """Extend benchmark's pom.xml with system-specific packages and the language
+        variant's packages. All Java dependencies for each platform are defined in systems.json.
 
         Args:
             output_dir: benchmark directory containing pom.xml to modify
@@ -1011,9 +1005,12 @@ class Benchmark(LoggingBase):
         with open(pom_path, "r") as f:
             pom_content = f.read()
 
-        packages = self._system_config.deployment_packages(
-            self._deployment_name, self.language_name
-        )
+        packages = {
+            **self._system_config.deployment_packages(self._deployment_name, self.language_name),
+            **self._system_config.deployment_variant_packages(
+                self._deployment_name, self.language_name, self._language_variant
+            ),
+        }
 
         dependency_blocks = ""
         if len(packages):
@@ -1296,6 +1293,7 @@ class Benchmark(LoggingBase):
                             "APP": self.benchmark,
                             "PLATFORM": self._deployment_name.upper(),
                             "TARGET_ARCHITECTURE": self._experiment_config._architecture,
+                            "LANGUAGE_VARIANT": self._language_variant,
                         },
                         remove=False,
                         detach=True,
