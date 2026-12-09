@@ -1,0 +1,19 @@
+ARG BASE_IMAGE
+# Processor and Node.js wrapper of Nuclio (Apache-2.0), copied from Nuclio's image
+# when the image is built, as Nuclio's own image builds do.
+FROM quay.io/nuclio/handler-builder-nodejs-onbuild:1.17.12-amd64 AS nuclio
+
+FROM $BASE_IMAGE
+
+COPY --from=nuclio /home/nuclio/bin/processor /usr/local/bin/processor
+COPY --from=nuclio /home/nuclio/bin/wrapper.js /opt/nuclio/wrapper.js
+
+# Nuclio loads the handler from the directory of its wrapper; the benchmark is in 'function'.
+WORKDIR /opt/nuclio
+COPY . function/
+RUN mv function/nuclio_handler.js function/handler.js . \
+    && cd function \
+    && npm install --no-package-lock --omit=dev \
+    && npm cache clean --force
+
+CMD ["processor"]

@@ -20,6 +20,7 @@ Subpackages
    sebs.knative
    sebs.kubernetes
    sebs.local
+   sebs.nuclio
    sebs.openwhisk
    sebs.storage
 

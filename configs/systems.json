@@ -597,5 +597,68 @@
     "deployments": [
       "container"
     ]
+  },
+  "nuclio": {
+    "languages": {
+      "python": {
+        "base_images": {
+          "x64": {
+            "3.11": "python:3.11-slim-bookworm",
+            "3.12": "python:3.12-slim-bookworm"
+          }
+        },
+        "images": [
+          "function"
+        ],
+        "username": "docker_user",
+        "deployment": {
+          "files": [
+            "nuclio_handler.py",
+            "../../kubernetes/python/handler.py",
+            "../../local/python/storage.py",
+            "../../local/python/nosql.py"
+          ],
+          "packages": [],
+          "module_packages": {
+            "storage": [
+              "minio==7.2.7"
+            ],
+            "nosql": [
+              "boto3==1.28.3"
+            ]
+          }
+        }
+      },
+      "nodejs": {
+        "base_images": {
+          "x64": {
+            "20": "node:20-bookworm-slim",
+            "22": "node:22-bookworm-slim"
+          }
+        },
+        "images": [
+          "function"
+        ],
+        "username": "docker_user",
+        "deployment": {
+          "files": [
+            "nuclio_handler.js",
+            "../../kubernetes/nodejs/handler.js",
+            "../../local/nodejs/storage.js",
+            "../../local/nodejs/nosql.js"
+          ],
+          "packages": {
+            "aws-sdk": "2.1692.0",
+            "minio": "7.0.16"
+          }
+        }
+      }
+    },
+    "architecture": [
+      "x64"
+    ],
+    "deployments": [
+      "container"
+    ]
   }
 }

@@ -6,6 +6,8 @@
 
 * New platform: [Fission](docs/platforms.md#fission), for Python and Node.js, with the executors `poolmgr` and `newdeploy`.
 
+* New platform: [Nuclio](docs/platforms.md#nuclio), for Python and Node.js, with a configurable number of workers per pod.
+
 * Cold start enforcement for the local deployment: SeBS replaces the function container, and the local function servers report the first invocation of a container as cold. Requires the updated local run images.
 
 * [RustFS](https://github.com/rustfs/rustfs) is the new default S3-compatible object storage for local and OpenWhisk deployments. Minio is deprecated and kept for reproducibility (`configs/storage-minio.json`). The self-hosted object storage implementation is now shared between backends.

@@ -24,7 +24,7 @@ commercial and black-box platforms
 [Azure Functions](https://azure.microsoft.com/en-us/services/functions/),
 and [Google Cloud Functions](https://cloud.google.com/functions).
 Furthermore, we support the open-source platforms [OpenWhisk](https://openwhisk.apache.org/),
-[Knative](https://knative.dev/), and [Fission](https://fission.io/),
+[Knative](https://knative.dev/), [Fission](https://fission.io/), and [Nuclio](https://nuclio.io/),
 and offer a custom, Docker-based local evaluation platform.
 
 ## How can SeBS help you?

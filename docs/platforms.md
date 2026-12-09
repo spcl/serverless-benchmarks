@@ -1,7 +1,7 @@
 # Platform Configuration
 
 SeBS supports three commercial serverless platforms: AWS Lambda, Azure Functions, and Google Cloud Functions.
-Furthermore, we support the open source FaaS systems OpenWhisk, Knative, and Fission.
+Furthermore, we support the open source FaaS systems OpenWhisk, Knative, Fission, and Nuclio.
 
 The file `configs/example.json` contains all parameters that users can change
 to customize the deployment.
@@ -26,7 +26,7 @@ Supported platforms:
 * [Microsoft Azure Functions](#azure-functions)
 * [Google Cloud (GCP) Functions](#google-cloud-functions)
 * [OpenWhisk](#openwhisk)
-* [Knative and Fission](#knative-and-fission)
+* [Knative, Fission, and Nuclio](#knative-fission-and-nuclio)
 
 ## Storage Configuration
 
@@ -513,7 +513,7 @@ Start the storage with `sebs storage start` and pass the generated configuration
 OpenWhisk has a `shutdownStorage` switch that controls the behavior of SeBS.
 When set to true, SeBS will stop the object storage (RustFS or Minio) and ScyllaDB instances after finishing all work.
 
-## Knative and Fission
+## Knative, Fission, and Nuclio
 
 SeBS deploys functions to an existing Kubernetes cluster that runs the platform.
 These platforms share one implementation (`sebs/kubernetes`): functions are
@@ -615,6 +615,35 @@ scaled the idle deployment to zero (`newdeploy`), which takes `idleTimeout` seco
 small value for cold-start experiments. Functions and their pods must be in one namespace.
 Fission's function timeout includes the start of a pod; SeBS sets it to the function timeout
 plus 60 seconds.
+
+### Nuclio
+
+Tested with Nuclio 1.17; Python 3.11 and 3.12, Node.js 20 and 22.
+
+```bash
+helm upgrade --install nuclio nuclio --repo https://nuclio.github.io/nuclio/charts \
+  --version 0.23.12 --namespace nuclio --create-namespace --wait --set dashboard.enabled=false
+kubectl apply -f - <<EOF
+apiVersion: nuclio.io/v1beta1
+kind: NuclioProject
+metadata: {name: default, namespace: nuclio}
+spec: {}
+EOF
+```
+
+Functions are `NuclioFunction` resources with a pre-built image that contains Nuclio's
+processor; the controller deploys them, and neither the dashboard nor `nuctl` is needed.
+The project `default` is otherwise created by the dashboard. The version of the processor
+is set in `dockerfiles/nuclio/<language>/Dockerfile.function` and should match the cluster.
+Settings in `configs/nuclio.json`: `nodeAddress` (functions are exposed on node ports) and
+`workers`, the number of HTTP trigger workers per pod. Every worker is a separate process
+of the language runtime with its own copy of the benchmark.
+
+Functions keep one pod running. Enforcing a cold start replaces the pod and waits until it
+is ready, so the benchmark is already loaded when the next request arrives: this request
+is reported as cold (first request of a process), but its latency does not include the
+start of the pod. Request-driven cold starts need Nuclio's scale-to-zero components, which
+SeBS does not configure yet.
 
 ### Output of the function wrapper
 

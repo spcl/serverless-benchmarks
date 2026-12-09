@@ -36,6 +36,7 @@ class Platforms(str, Enum):
     - OPENWHISK: Apache OpenWhisk
     - KNATIVE: Knative Serving
     - FISSION: Fission
+    - NUCLIO: Nuclio
     """
 
     AWS = "aws"
@@ -45,6 +46,7 @@ class Platforms(str, Enum):
     OPENWHISK = "openwhisk"
     KNATIVE = "knative"
     FISSION = "fission"
+    NUCLIO = "nuclio"
 
 
 class Storage(str, Enum):

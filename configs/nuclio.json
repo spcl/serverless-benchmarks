@@ -1,0 +1,26 @@
+{
+  "experiments": {
+    "update_code": false,
+    "update_storage": false,
+    "download_results": false,
+    "deployment": "nuclio",
+    "architecture": "x64",
+    "system_variant": "container",
+    "runtime": {
+      "language": "python",
+      "version": "3.11"
+    }
+  },
+  "deployment": {
+    "name": "nuclio",
+    "nuclio": {
+      "namespace": "nuclio",
+      "kubectlExec": "kubectl",
+      "dockerRegistry": "localhost:5000",
+      "nodeAddress": "localhost",
+      "workers": 1,
+      "shutdownStorage": false,
+      "experimentalManifest": false
+    }
+  }
+}
