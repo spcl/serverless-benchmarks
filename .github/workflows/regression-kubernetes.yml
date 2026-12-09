@@ -1,0 +1,204 @@
+name: Knative Regression on kind
+
+on:
+  workflow_call:
+    inputs:
+      code_ref:
+        description: Approved commit to test; empty uses the triggering commit
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - "feature/**"
+
+jobs:
+  regression:
+    strategy:
+      matrix:
+        platform: [knative]
+        language: [python, nodejs]
+        include:
+          - language: python
+            version: "3.11"
+          - language: nodejs
+            version: "20"
+      fail-fast: false
+
+    name: ${{ matrix.platform }} ${{ matrix.language }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      KIND_VERSION: v0.33.0
+      KIND_NODE_IMAGE: kindest/node:v1.35.8
+      KUBECTL_VERSION: v1.35.8
+      KNATIVE_VERSION: knative-v1.24.0
+      REGISTRY_NAME: kind-registry
+      REGISTRY_PORT: "5000"
+      RESOURCE_PREFIX: ci
+      PLATFORM: ${{ matrix.platform }}
+      LANGUAGE: ${{ matrix.language }}
+      LANGUAGE_VERSION: ${{ matrix.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.code_ref || github.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install kind and kubectl
+        run: |
+          curl -fsSLo kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64
+          curl -fsSLo kubectl https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl
+          sudo install -m 0755 kind kubectl /usr/local/bin/
+
+      - name: Install helm
+        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        with:
+          version: latest
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: ${{ inputs.code_ref == '' }}
+
+      - name: Create virtual environment and install SeBS
+        run: |
+          uv venv
+          uv pip install .
+
+      - name: Create kind cluster with a local registry
+        run: |
+          docker run -d --restart=always -p 127.0.0.1:${REGISTRY_PORT}:5000 \
+            --name ${REGISTRY_NAME} registry:2
+          cat > kind-config.yaml <<EOF
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          containerdConfigPatches:
+          - |-
+            [plugins."io.containerd.grpc.v1.cri".registry]
+              config_path = "/etc/containerd/certs.d"
+          EOF
+          kind create cluster --image ${KIND_NODE_IMAGE} --config kind-config.yaml --wait 5m
+          # Images are tagged localhost:${REGISTRY_PORT} on the host; inside the node,
+          # containerd resolves this name to the registry container.
+          dir=/etc/containerd/certs.d/localhost:${REGISTRY_PORT}
+          docker exec kind-control-plane mkdir -p ${dir}
+          echo "[host.\"http://${REGISTRY_NAME}:5000\"]" \
+            | docker exec -i kind-control-plane cp /dev/stdin ${dir}/hosts.toml
+          docker network connect kind ${REGISTRY_NAME}
+          NODE_IP=$(kubectl get node kind-control-plane \
+            -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+          echo "NODE_IP=${NODE_IP}" >> $GITHUB_ENV
+
+      - name: Start RustFS and ScyllaDB
+        run: |
+          set -o pipefail
+          # Pods reach the storage on the host through the gateway of the kind network.
+          GATEWAY=$(docker network inspect kind \
+            -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | grep -F . | head -1)
+          uv run sebs storage start all configs/storage.json --output-json storage.json \
+            --external-address ${GATEWAY}
+
+      - name: Install Knative
+        if: matrix.platform == 'knative'
+        run: |
+          base=https://github.com/knative
+          kubectl apply -f ${base}/serving/releases/download/${KNATIVE_VERSION}/serving-crds.yaml
+          kubectl wait --for=condition=Established crd --all --timeout=60s
+          kubectl apply -f ${base}/serving/releases/download/${KNATIVE_VERSION}/serving-core.yaml
+          kubectl apply -f ${base}/net-kourier/releases/download/${KNATIVE_VERSION}/kourier.yaml
+          patch() { kubectl patch "$1" -n "$2" --type merge -p "$3"; }
+          patch configmap/config-network knative-serving \
+            '{"data":{"ingress-class":"kourier.ingress.networking.knative.dev"}}'
+          patch configmap/config-domain knative-serving '{"data":{"sebs.local":""}}'
+          patch configmap/config-autoscaler knative-serving \
+            '{"data":{"allow-zero-initial-scale":"true"}}'
+          patch configmap/config-deployment knative-serving \
+            "{\"data\":{\"registries-skipping-tag-resolving\":\"localhost:${REGISTRY_PORT}\"}}"
+          patch service/kourier kourier-system \
+            '{"spec":{"type":"NodePort","ports":[{"name":"http2","port":80,"targetPort":8080,"nodePort":31080}]}}'
+          kubectl wait --for=condition=Available deployment --all -n knative-serving --timeout=300s
+          kubectl wait --for=condition=Available deployment --all -n kourier-system --timeout=300s
+
+      - name: Create regression config
+        run: |
+          jq \
+            --arg platform "${PLATFORM}" \
+            --arg registry "localhost:${REGISTRY_PORT}" \
+            --arg node "${NODE_IP}" \
+            '
+            .deployment[$platform] |= (
+              .dockerRegistry = $registry
+              | if has("ingress") then .ingress = "http://\($node):31080" else . end
+              | if has("router") then .router = "http://\($node):31314" else . end
+              | if has("nodeAddress") then .nodeAddress = $node else . end
+            )
+            ' configs/${PLATFORM}.json > regression.json
+
+      - name: Run regression
+        id: regression
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          set -o pipefail
+          uv run sebs benchmark regression test \
+            --config regression.json \
+            --storage-configuration storage.json \
+            --deployment ${PLATFORM} \
+            --language ${LANGUAGE} \
+            --language-version ${LANGUAGE_VERSION} \
+            --architecture x64 \
+            --selected-architecture \
+            --resource-prefix ${RESOURCE_PREFIX} \
+            --filter-output
+
+      - name: Diagnostics on failure
+        if: steps.regression.outcome == 'failure' || failure()
+        run: |
+          mkdir -p diagnostics
+          {
+            echo "=== pods ==="
+            kubectl get pods -A -o wide
+            echo
+            echo "=== events ==="
+            kubectl get events -A --sort-by=.lastTimestamp | tail -100
+            echo
+            echo "=== function pod logs ==="
+            kubectl get pods -A --no-headers | grep sebs- | while read -r ns pod _; do
+              echo "--- ${ns}/${pod}"
+              kubectl logs -n ${ns} ${pod} --all-containers --tail=50 || true
+            done
+            echo
+            echo "=== registry contents ==="
+            curl -s http://localhost:${REGISTRY_PORT}/v2/_catalog || true
+          } | tee diagnostics/cluster-diagnostics.txt
+
+      - name: Upload regression artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.platform }}-regression-artifacts-${{ matrix.language }}-${{ matrix.version }}
+          path: |
+            diagnostics/
+            regression-cache/
+            storage.json
+            regression.json
+            regression_*.json
+          if-no-files-found: ignore
+
+      - name: Fail job when regression failed
+        if: steps.regression.outcome == 'failure'
+        run: exit 1
+
+      - name: Cleanup
+        if: always()
+        run: |
+          uv run sebs storage stop all storage.json || true
+          kind delete cluster || true
+          docker rm -f ${REGISTRY_NAME} || true

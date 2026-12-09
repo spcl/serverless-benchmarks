@@ -90,6 +90,9 @@ deployments_openwhisk = ["container"]
 
 # Local-specific configurations; functions run on the Docker daemon's architecture,
 # so CI selects one architecture per runner with --selected-architecture.
+architectures_kubernetes = ["x64"]
+deployments_kubernetes = ["container"]
+
 architectures_local = ["x64", "arm64"]
 deployments_local = ["package"]
 
@@ -1085,6 +1088,61 @@ class OpenWhiskTestSequencePython(
         return deployment_client
 
 
+class KubernetesTestSequence:
+    """Deployment for test suites of platforms based on sebs.kubernetes."""
+
+    def get_deployment(self, benchmark_name, architecture, deployment_type):
+        """Get a deployment client of the suite's platform.
+
+        Args:
+            benchmark_name: Name of the benchmark to deploy
+            architecture: Architecture to deploy on (x64)
+            deployment_type: Deployment type (container)
+
+        Returns:
+            An initialized deployment client
+        """
+        assert cloud_config, "Cloud configuration is required"
+        config = copy.deepcopy(cloud_config)
+        config["experiments"]["architecture"] = architecture
+        config["experiments"]["system_variant"] = deployment_type
+        name = self.deployment_name  # type: ignore
+        config["deployment"]["name"] = name
+        f = f"regression_{name}_{benchmark_name}_{architecture}_{deployment_type}.log"
+        deployment_client = self.client.get_deployment(  # type: ignore
+            config, logging_filename=os.path.join(self.client.output_dir, f)  # type: ignore
+        )
+        with type(self).lock:  # type: ignore
+            deployment_client.initialize(resource_prefix=RESOURCE_PREFIX, quiet=LOGGING_REDACTED)
+        return deployment_client
+
+
+class KnativeTestSequencePython(
+    KubernetesTestSequence,
+    unittest.TestCase,
+    metaclass=TestSequenceMeta,
+    benchmarks=benchmarks_python,
+    architectures=architectures_kubernetes,
+    deployments=deployments_kubernetes,
+    deployment_name="knative",
+    triggers=[Trigger.TriggerType.HTTP],
+):
+    """Test suite for Python benchmarks on Knative."""
+
+
+class KnativeTestSequenceNodejs(
+    KubernetesTestSequence,
+    unittest.TestCase,
+    metaclass=TestSequenceMeta,
+    benchmarks=benchmarks_nodejs,
+    architectures=architectures_kubernetes,
+    deployments=deployments_kubernetes,
+    deployment_name="knative",
+    triggers=[Trigger.TriggerType.HTTP],
+):
+    """Test suite for Node.js benchmarks on Knative."""
+
+
 class OpenWhiskTestSequenceNodejs(
     unittest.TestCase,
     metaclass=TestSequenceMeta,
@@ -1506,6 +1564,19 @@ def regression_suite(
             suite.addTest(
                 unittest.defaultTestLoader.loadTestsFromTestCase(OpenWhiskTestSequenceJava)
             )
+
+    kubernetes_suites: Dict[str, Dict[str, type]] = {
+        "knative": {"python": KnativeTestSequencePython, "nodejs": KnativeTestSequenceNodejs},
+    }
+    for platform, test_sequences in kubernetes_suites.items():
+        if platform in providers:
+            assert (
+                platform in cloud_config["deployment"]
+            ), f"{platform} requested but not configured"
+            if language in test_sequences:
+                suite.addTest(
+                    unittest.defaultTestLoader.loadTestsFromTestCase(test_sequences[language])
+                )
 
     # Add local tests if requested
     if "local" in providers:
