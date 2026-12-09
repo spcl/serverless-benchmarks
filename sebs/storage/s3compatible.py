@@ -178,7 +178,7 @@ class S3CompatibleStorage(PersistentStorage):
                 command=self.COMMAND,
                 network_mode="bridge",
                 user=os.getuid() if self.BIND_MOUNT else None,
-                ports={"9000": self._cfg.mapped_port},
+                ports={"9000": (self._cfg.bind_address, self._cfg.mapped_port)},
                 environment={
                     self.ACCESS_KEY_ENV: self._cfg.access_key,
                     self.SECRET_KEY_ENV: self._cfg.secret_key,
@@ -239,7 +239,8 @@ class S3CompatibleStorage(PersistentStorage):
                 )
             else:
                 # On Windows, macOS, or WSL, use localhost with the mapped port
-                self._cfg.address = f"localhost:{self._cfg.mapped_port}"
+                host = self._cfg.bound_address or "localhost"
+                self._cfg.address = resolve_external_address(host, self._cfg.mapped_port)
 
             # Verify address was successfully determined
             if not self._cfg.address:
@@ -261,12 +262,14 @@ class S3CompatibleStorage(PersistentStorage):
         """
         Determine the address advertised to benchmark functions.
 
-        Uses the user-provided external address, or the host's default-route IP,
+        Uses the user-provided external address, the address the port is bound to,
+        or the host's default-route IP,
         combined with the mapped port.
         """
         name = self.deployment_name()
+        # Ports bound to one address are reachable only there.
         self._cfg.external_address = resolve_external_address(
-            self._cfg.external_address, self._cfg.mapped_port
+            self._cfg.external_address or self._cfg.bound_address, self._cfg.mapped_port
         )
         if self._cfg.external_address:
             self.logging.info(f"{name} advertised to functions at {self._cfg.external_address}")
