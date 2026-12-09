@@ -270,6 +270,7 @@ class Fission(KubernetesSystem):
             # name of its pod and without running the benchmark; probe until a current pod
             # answers.
             names = "jsonpath={range .items[*]}{.metadata.name}={.metadata.deletionTimestamp} {end}"
+            deadline = time.time() + 300
             while f"{self.probe(url)}=" not in self.kubectl(*pods[:-1], names).split():
                 if time.time() > deadline:
                     raise RuntimeError(f"{function.name} does not answer after its update!")
