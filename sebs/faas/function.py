@@ -396,7 +396,13 @@ class Trigger(ABC, LoggingBase):
                     return member
             raise Exception("Unknown trigger type {}".format(name))
 
-    def _http_invoke(self, payload: dict, url: str, verify_ssl: bool = True) -> ExecutionResult:
+    def _http_invoke(
+        self,
+        payload: dict,
+        url: str,
+        verify_ssl: bool = True,
+        headers: Optional[List[str]] = None,
+    ) -> ExecutionResult:
         """
         Invoke a function via HTTP request.
 
@@ -407,6 +413,7 @@ class Trigger(ABC, LoggingBase):
             payload: Dictionary containing the function input
             url: URL to invoke the function
             verify_ssl: Whether to verify SSL certificates
+            headers: Additional HTTP headers, e.g., a Host header for ingress routing
 
         Returns:
             ExecutionResult: Result of the function execution
@@ -418,7 +425,7 @@ class Trigger(ABC, LoggingBase):
         from io import BytesIO
 
         c = pycurl.Curl()
-        c.setopt(pycurl.HTTPHEADER, ["Content-Type: application/json"])
+        c.setopt(pycurl.HTTPHEADER, ["Content-Type: application/json", *(headers or [])])
         c.setopt(pycurl.POST, 1)
         c.setopt(pycurl.URL, url)
         if not verify_ssl:

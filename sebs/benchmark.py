@@ -544,7 +544,11 @@ class Benchmark(LoggingBase):
         """
         path = os.path.join(self.benchmark_path, self.language_name)
         self._hash_value = Benchmark.hash_directory(
-            path, self._deployment_name, self.language, self._language_variant
+            path,
+            self._deployment_name,
+            self.language,
+            self._language_variant,
+            self._system_config.deployment_files(self._deployment_name, self.language_name),
         )
         return self._hash_value
 
@@ -663,7 +667,11 @@ class Benchmark(LoggingBase):
 
     @staticmethod
     def hash_directory(
-        directory: str, deployment: str, language: Language, variant: str = "default"
+        directory: str,
+        deployment: str,
+        language: Language,
+        variant: str = "default",
+        deployment_files: Optional[List[str]] = None,
     ):
         """
         Compute MD5 hash of an entire directory.
@@ -676,6 +684,9 @@ class Benchmark(LoggingBase):
             directory: Path to the directory to hash
             deployment: Name of the deployment platform
             language: Programming language name
+            variant: Language variant
+            deployment_files: Deployment files of the platform; files shared with
+                other platforms lie outside of its wrapper directory
 
         Returns:
             str: MD5 hash as a hexadecimal string
@@ -730,6 +741,13 @@ class Benchmark(LoggingBase):
                 else:
                     with open(f, "rb") as opened_file:
                         hash_sum.update(opened_file.read())
+        for file in deployment_files or []:
+            if os.path.dirname(file):
+                shared = get_resource_path(
+                    "benchmarks", "wrappers", deployment, language.value, file
+                )
+                with open(shared, "rb") as opened_file:
+                    hash_sum.update(opened_file.read())
         return hash_sum.hexdigest()
 
     def serialize(self) -> dict:
