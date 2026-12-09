@@ -60,7 +60,14 @@ class NuclioConfig(KubernetesConfig):
         Returns:
             Dictionary with configuration and resources
         """
-        return {**super().serialize(), "nodeAddress": self.node_address, "workers": self.workers}
+        return {
+            **super().serialize(),
+            "nodeAddress": self.node_address,
+            "workers": self.workers,
+            # Stored with experiment results: a cold invocation is the first request of a
+            # new process in a pod that is already running, i.e., without the pod start.
+            "coldStart": "process",
+        }
 
 
 class NuclioContainer(KubernetesContainer):

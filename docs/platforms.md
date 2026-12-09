@@ -644,6 +644,7 @@ is ready, so the benchmark is already loaded when the next request arrives: this
 is reported as cold (first request of a process), but its latency does not include the
 start of the pod. Request-driven cold starts need Nuclio's scale-to-zero components, which
 SeBS does not configure yet.
+The deployment configuration saved with experiment results contains `"coldStart": "process"` to mark this.
 
 ### Output of the function wrapper
 
