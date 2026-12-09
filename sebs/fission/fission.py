@@ -188,7 +188,8 @@ class Fission(KubernetesSystem):
                 "image": function.config.docker_image,
                 "container": {"name": name, "env": env},
             },
-            "poolsize": self.config.pool_size,
+            # Only poolmgr uses generic pods; newdeploy would keep them idle next to its deployment.
+            "poolsize": self.config.pool_size if self.config.executor == "poolmgr" else 0,
             "resources": limits,
         }
         package = {

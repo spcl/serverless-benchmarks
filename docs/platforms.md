@@ -609,6 +609,7 @@ Settings in `configs/fission.json`: `router` (e.g., `http://<node IP>:31314`), `
 `poolSize`, and `idleTimeout`. The executor is `poolmgr` (requests specialize a pod from a
 pool of `poolSize` generic pods) or `newdeploy` (a deployment per function, scaled from
 zero); it is part of the function name, so both variants can be deployed side by side.
+The pool exists only with `poolmgr`; environments of `newdeploy` functions have no generic pods.
 Enforcing a cold start deletes the specialized pod (`poolmgr`), or waits until Fission has
 scaled the idle deployment to zero (`newdeploy`), which takes `idleTimeout` seconds; use a
 small value for cold-start experiments. Functions and their pods must be in one namespace.
