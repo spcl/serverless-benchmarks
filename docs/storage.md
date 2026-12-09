@@ -98,10 +98,13 @@ sebs storage start all configs/storage.json --output-json storage.json --externa
 ```
 
 The mapped ports must be reachable from wherever the functions run.
+
+Docker publishes mapped ports on all interfaces of the host and bypasses host firewalls such as ufw.
+On a machine with a public IP, restrict the ports with `"bind_address": "<address>"` in the `rustfs`, `minio`, or `scylladb` section of the input configuration, e.g., to the gateway address of a kind cluster's Docker network. SeBS then advertises this address to functions unless `--external-address` is given.
 When the storage runs on a cloud VM and the functions run elsewhere, e.g., in a Kubernetes cluster, open the mapped ports (9011 and 9012 by default) in the VM's firewall and the cloud network security rules (security groups, firewall rules) for the address range of the cluster.
 
 > [!WARNING]
-> The mapped ports are bound on all interfaces of the host. On a machine with a public IP address, allow access to these ports only from the addresses of your functions, or use a private address.
+> Without `bind_address`, the mapped ports are bound on all interfaces of the host. On a machine with a public IP address, allow access to these ports only from the addresses of your functions, or bind them to a private address.
 
 ## Network Configuration
 

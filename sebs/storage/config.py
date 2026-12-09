@@ -68,6 +68,8 @@ class S3CompatibleConfig(PersistentStorageConfig):
             the Docker bridge network (OpenWhisk, Kubernetes) need this address.
             Falls back to `address` when empty.
         mapped_port: Host port mapped to the container's S3 port 9000
+        bind_address: Host address of the mapped port; all interfaces when empty.
+            Docker publishes ports past host firewalls, so restrict it on public hosts.
         access_key: Access key for authentication (auto-generated)
         secret_key: Secret key for authentication (auto-generated)
         instance_id: Docker container ID of the running instance
@@ -81,6 +83,7 @@ class S3CompatibleConfig(PersistentStorageConfig):
     address: str = ""
     external_address: str = ""
     mapped_port: int = -1
+    bind_address: str = ""
     access_key: str = ""
     secret_key: str = ""
     instance_id: str = ""
@@ -90,6 +93,15 @@ class S3CompatibleConfig(PersistentStorageConfig):
     data_volume: str = ""
     type: str = ""
     remove_containers: bool = False
+
+    @property
+    def bound_address(self) -> str:
+        """Address of the mapped port, if it is bound to one address only.
+
+        Returns:
+            The bind address; empty when the port is bound on all interfaces
+        """
+        return "" if self.bind_address in ("", "0.0.0.0", "::") else self.bind_address
 
     def update_cache(self, path: List[str], cache: Cache) -> None:
         """Update the cache with this configuration's values.
@@ -208,6 +220,7 @@ class ScyllaDBConfig(NoSQLStorageConfig):
         external_address: Network address advertised to benchmark functions,
             e.g., the host's IP and the mapped port. Falls back to `address` when empty.
         mapped_port: Host port mapped to ScyllaDB's Alternator port
+        bind_address: Host address of the mapped port; all interfaces when empty.
         alternator_port: Internal port for DynamoDB-compatible API (default: 8000)
         access_key: Access key for DynamoDB API (placeholder value)
         secret_key: Secret key for DynamoDB API (placeholder value)
@@ -222,6 +235,7 @@ class ScyllaDBConfig(NoSQLStorageConfig):
     address: str = ""
     external_address: str = ""
     mapped_port: int = -1
+    bind_address: str = ""
     alternator_port: int = 8000
     access_key: str = "None"
     secret_key: str = "None"
@@ -232,6 +246,15 @@ class ScyllaDBConfig(NoSQLStorageConfig):
     version: str = ""
     data_volume: str = ""
     remove_containers: bool = False
+
+    @property
+    def bound_address(self) -> str:
+        """Address of the mapped port, if it is bound to one address only.
+
+        Returns:
+            The bind address; empty when the port is bound on all interfaces
+        """
+        return "" if self.bind_address in ("", "0.0.0.0", "::") else self.bind_address
 
     def update_cache(self, path: List[str], cache: Cache) -> None:
         """Update the cache with this configuration's values.

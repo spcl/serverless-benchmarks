@@ -165,7 +165,7 @@ class ScyllaDB(NoSQLStorage):
                 hostname="some-scylla",
                 network_mode="bridge",
                 volumes=volumes,
-                ports={"8000": self._cfg.mapped_port},
+                ports={"8000": (self._cfg.bind_address, self._cfg.mapped_port)},
                 remove=self.config.remove_containers,
                 stdout=True,
                 stderr=True,
@@ -237,7 +237,8 @@ class ScyllaDB(NoSQLStorage):
                 )
             else:
                 # System is either WSL, Windows, or Mac
-                self._cfg.address = f"localhost:{self._cfg.mapped_port}"
+                host = self._cfg.bound_address or "localhost"
+                self._cfg.address = resolve_external_address(host, self._cfg.mapped_port)
 
             if not self._cfg.address:
                 self.logging.error(
@@ -263,11 +264,13 @@ class ScyllaDB(NoSQLStorage):
     def configure_external_address(self) -> None:
         """Determine the address advertised to benchmark functions.
 
-        Uses the user-provided external address, or the host's default-route IP,
+        Uses the user-provided external address, the address the port is bound to,
+        or the host's default-route IP,
         combined with the mapped port.
         """
+        # Ports bound to one address are reachable only there.
         self._cfg.external_address = resolve_external_address(
-            self._cfg.external_address, self._cfg.mapped_port
+            self._cfg.external_address or self._cfg.bound_address, self._cfg.mapped_port
         )
         if self._cfg.external_address:
             self.logging.info(f"ScyllaDB advertised to functions at {self._cfg.external_address}")
