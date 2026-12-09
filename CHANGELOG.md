@@ -24,6 +24,8 @@
 
 * Change to input of 120.uploader benchmark to conform with new Wikipedia policies (#308)
 
+* Azure: loading resources without a resource group, e.g., a configuration with only `resources_id`, failed with `KeyError: 'resource_group'`.
+
 * Pull Minio images from the SeBS archive `spcleth/serverless-benchmarks:minio-reproducibility-archive-<release>`, as MinIO no longer publishes images on Docker Hub or quay.io.
 
 * Fix restoring the cached configuration of self-hosted storage (Minio, ScyllaDB), and make the OpenWhisk `shutdownStorage` option work again.
