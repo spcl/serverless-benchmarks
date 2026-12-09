@@ -16,6 +16,8 @@ Subpackages
    sebs.experiments
    sebs.faas
    sebs.gcp
+   sebs.knative
+   sebs.kubernetes
    sebs.local
    sebs.openwhisk
    sebs.storage

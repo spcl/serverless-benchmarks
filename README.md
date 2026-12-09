@@ -23,7 +23,8 @@ commercial and black-box platforms
 [AWS Lambda](https://aws.amazon.com/lambda/),
 [Azure Functions](https://azure.microsoft.com/en-us/services/functions/),
 and [Google Cloud Functions](https://cloud.google.com/functions).
-Furthermore, we support the open-source platform [OpenWhisk](https://openwhisk.apache.org/)
+Furthermore, we support the open-source platforms [OpenWhisk](https://openwhisk.apache.org/) and
+[Knative](https://knative.dev/),
 and offer a custom, Docker-based local evaluation platform.
 
 ## How can SeBS help you?

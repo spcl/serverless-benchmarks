@@ -1,7 +1,7 @@
 # Platform Configuration
 
 SeBS supports three commercial serverless platforms: AWS Lambda, Azure Functions, and Google Cloud Functions.
-Furthermore, we support the open source FaaS system OpenWhisk.
+Furthermore, we support the open source FaaS systems OpenWhisk and Knative.
 
 The file `configs/example.json` contains all parameters that users can change
 to customize the deployment.
@@ -26,6 +26,7 @@ Supported platforms:
 * [Microsoft Azure Functions](#azure-functions)
 * [Google Cloud (GCP) Functions](#google-cloud-functions)
 * [OpenWhisk](#openwhisk)
+* [Knative](#knative)
 
 ## Storage Configuration
 
@@ -511,3 +512,86 @@ Start the storage with `sebs storage start` and pass the generated configuration
 
 OpenWhisk has a `shutdownStorage` switch that controls the behavior of SeBS.
 When set to true, SeBS will stop the object storage (RustFS or Minio) and ScyllaDB instances after finishing all work.
+
+## Knative
+
+SeBS deploys functions to an existing Kubernetes cluster that runs the platform.
+These platforms share one implementation (`sebs/kubernetes`): functions are
+container images with the benchmark and its dependencies, built from
+`dockerfiles/<platform>/<language>/Dockerfile.function`, pushed to `dockerRegistry`, and
+deployed by digest, since rebuilt images are pushed under the same tag. SeBS creates the
+platform resources with `kubectl apply` and invokes functions over HTTP.
+
+### Cluster
+
+Any cluster works whose nodes can pull from `dockerRegistry` under the name that SeBS
+pushes to. For a local setup, create a [kind](https://kind.sigs.k8s.io/) cluster with a
+[local registry](https://kind.sigs.k8s.io/docs/user/local-registry/) at `localhost:5000`.
+SeBS uses the current kubeconfig context; set `KUBECONFIG` to select another cluster.
+The workflow `.github/workflows/regression-kubernetes.yml` contains the complete, tested
+setup on kind.
+
+Functions use the self-hosted object and NoSQL storage, which must be reachable from pods:
+start it with `sebs storage start all configs/storage.json --output-json storage.json
+--external-address <address>`, where the address is one of the host that pods can reach
+(for kind, the gateway of the `kind` Docker network). See the [storage documentation](storage.md).
+
+Common settings, in `configs/<platform>.json` under `['deployment'][<platform>]`:
+`namespace`, `kubectlExec`, `dockerRegistry`, `shutdownStorage`, `experimentalManifest`.
+Changing a platform setting or the cluster selected by `kubectl` redeploys cached functions.
+After changing `dockerRegistry`, also pass `--update-code`, since SeBS caches the image location.
+
+With the platform installed as described below and its address set in the configuration:
+
+```bash
+sebs benchmark invoke 110.dynamic-html test --config configs/knative.json \
+  --storage-configuration storage.json --repetitions 3
+sebs benchmark regression test --config configs/knative.json \
+  --storage-configuration storage.json --deployment knative --language python \
+  --language-version 3.11 --architecture x64 --selected-architecture
+```
+
+### Knative
+
+Tested with Knative Serving 1.24 and Kourier; Python 3.11 and 3.12, Node.js 20 and 22.
+
+```bash
+V=knative-v1.24.0
+kubectl apply -f https://github.com/knative/serving/releases/download/$V/serving-crds.yaml
+kubectl apply -f https://github.com/knative/serving/releases/download/$V/serving-core.yaml
+kubectl apply -f https://github.com/knative/net-kourier/releases/download/$V/kourier.yaml
+kubectl patch configmap/config-network -n knative-serving --type merge \
+  -p '{"data":{"ingress-class":"kourier.ingress.networking.knative.dev"}}'
+# Domain of the services; SeBS sends it in the Host header, so it does not need to resolve.
+kubectl patch configmap/config-domain -n knative-serving --type merge -p '{"data":{"sebs.local":""}}'
+# New revisions start without pods, so that the first request is a cold start.
+kubectl patch configmap/config-autoscaler -n knative-serving --type merge \
+  -p '{"data":{"allow-zero-initial-scale":"true"}}'
+# Knative cannot resolve tags of a registry at localhost; SeBS deploys by digest anyway.
+kubectl patch configmap/config-deployment -n knative-serving --type merge \
+  -p '{"data":{"registries-skipping-tag-resolving":"localhost:5000"}}'
+# Expose the ingress on a node port.
+kubectl patch service/kourier -n kourier-system --type merge \
+  -p '{"spec":{"type":"NodePort","ports":[{"name":"http2","port":80,"targetPort":8080,"nodePort":31080}]}}'
+```
+
+Settings in `configs/knative.json`: `ingress` (e.g., `http://<node IP>:31080`), `domain`,
+`maxScale`, and `containerConcurrency`, the number of concurrent requests per pod. The function server
+runs one request at a time, so values above 1 only queue requests in the pod.
+`maxScale` limits the pods per function (default 1; 0 removes the limit). Without a limit,
+Knative's autoscaler starts a second pod for a single stream of requests, since one request
+at a concurrency of 1 exceeds its target utilization of 70%.
+Knative's request timeout includes the wait for a pod; SeBS sets it to the function timeout
+plus 60 seconds. Enforcing a cold start creates a new revision and deletes the old ones.
+A new revision has no scaling decision yet, and its first request would wait for the
+autoscaler's next tick (up to 2 seconds) before a pod is created. SeBS therefore sets the
+annotation `autoscaling.knative.dev/target-burst-capacity: "-1"`, which keeps the activator
+in the request path, and waits until the autoscaler decided on zero pods before a deployment
+is done. Cold starts then match those after Knative scaled an idle function to zero.
+
+### Output of the function wrapper
+
+In addition to the usual output, the wrappers of these platforms report the pod
+(`hostname`) and timestamps (`timestamps`) of the container start, the wrapper load, the
+benchmark import, and the arrival of the request. A request is cold (`is_cold`) if it is
+the first one of its process.
