@@ -108,6 +108,7 @@ packages = [
     "sebs.gcp",
     "sebs.local",
     "sebs.openwhisk",
+    "sebs.fission",
     "sebs.knative",
     "sebs.kubernetes",
     "sebs.faas",

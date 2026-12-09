@@ -35,6 +35,7 @@ class Platforms(str, Enum):
     - LOCAL: Local execution environment
     - OPENWHISK: Apache OpenWhisk
     - KNATIVE: Knative Serving
+    - FISSION: Fission
     """
 
     AWS = "aws"
@@ -43,6 +44,7 @@ class Platforms(str, Enum):
     LOCAL = "local"
     OPENWHISK = "openwhisk"
     KNATIVE = "knative"
+    FISSION = "fission"
 
 
 class Storage(str, Enum):

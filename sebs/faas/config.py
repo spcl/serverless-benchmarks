@@ -431,6 +431,10 @@ class Config(ABC, LoggingBase):
             from sebs.openwhisk.config import OpenWhiskConfig
 
             implementations["openwhisk"] = OpenWhiskConfig.deserialize
+        if has_platform("fission"):
+            from sebs.fission import FissionConfig
+
+            implementations["fission"] = FissionConfig.deserialize
         if has_platform("knative"):
             from sebs.knative import KnativeConfig
 

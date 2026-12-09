@@ -1,0 +1,28 @@
+{
+  "experiments": {
+    "update_code": false,
+    "update_storage": false,
+    "download_results": false,
+    "deployment": "fission",
+    "architecture": "x64",
+    "system_variant": "container",
+    "runtime": {
+      "language": "python",
+      "version": "3.11"
+    }
+  },
+  "deployment": {
+    "name": "fission",
+    "fission": {
+      "namespace": "default",
+      "kubectlExec": "kubectl",
+      "dockerRegistry": "localhost:5000",
+      "router": "http://localhost:31314",
+      "executor": "poolmgr",
+      "poolSize": 3,
+      "idleTimeout": 120,
+      "shutdownStorage": false,
+      "experimentalManifest": false
+    }
+  }
+}

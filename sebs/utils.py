@@ -693,7 +693,7 @@ def has_platform(name: str) -> bool:
             import google.cloud.devtools  # noqa: F401
 
             return True
-        elif name in ("local", "openwhisk", "knative"):
+        elif name in ("local", "openwhisk", "knative", "fission"):
             # these don't have specific dependencies
             return True
         else:

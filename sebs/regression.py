@@ -1143,6 +1143,32 @@ class KnativeTestSequenceNodejs(
     """Test suite for Node.js benchmarks on Knative."""
 
 
+class FissionTestSequencePython(
+    KubernetesTestSequence,
+    unittest.TestCase,
+    metaclass=TestSequenceMeta,
+    benchmarks=benchmarks_python,
+    architectures=architectures_kubernetes,
+    deployments=deployments_kubernetes,
+    deployment_name="fission",
+    triggers=[Trigger.TriggerType.HTTP],
+):
+    """Test suite for Python benchmarks on Fission."""
+
+
+class FissionTestSequenceNodejs(
+    KubernetesTestSequence,
+    unittest.TestCase,
+    metaclass=TestSequenceMeta,
+    benchmarks=benchmarks_nodejs,
+    architectures=architectures_kubernetes,
+    deployments=deployments_kubernetes,
+    deployment_name="fission",
+    triggers=[Trigger.TriggerType.HTTP],
+):
+    """Test suite for Node.js benchmarks on Fission."""
+
+
 class OpenWhiskTestSequenceNodejs(
     unittest.TestCase,
     metaclass=TestSequenceMeta,
@@ -1567,6 +1593,7 @@ def regression_suite(
 
     kubernetes_suites: Dict[str, Dict[str, type]] = {
         "knative": {"python": KnativeTestSequencePython, "nodejs": KnativeTestSequenceNodejs},
+        "fission": {"python": FissionTestSequencePython, "nodejs": FissionTestSequenceNodejs},
     }
     for platform, test_sequences in kubernetes_suites.items():
         if platform in providers:

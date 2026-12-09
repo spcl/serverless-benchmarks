@@ -1,7 +1,7 @@
 # Platform Configuration
 
 SeBS supports three commercial serverless platforms: AWS Lambda, Azure Functions, and Google Cloud Functions.
-Furthermore, we support the open source FaaS systems OpenWhisk and Knative.
+Furthermore, we support the open source FaaS systems OpenWhisk, Knative, and Fission.
 
 The file `configs/example.json` contains all parameters that users can change
 to customize the deployment.
@@ -26,7 +26,7 @@ Supported platforms:
 * [Microsoft Azure Functions](#azure-functions)
 * [Google Cloud (GCP) Functions](#google-cloud-functions)
 * [OpenWhisk](#openwhisk)
-* [Knative](#knative)
+* [Knative and Fission](#knative-and-fission)
 
 ## Storage Configuration
 
@@ -513,7 +513,7 @@ Start the storage with `sebs storage start` and pass the generated configuration
 OpenWhisk has a `shutdownStorage` switch that controls the behavior of SeBS.
 When set to true, SeBS will stop the object storage (RustFS or Minio) and ScyllaDB instances after finishing all work.
 
-## Knative
+## Knative and Fission
 
 SeBS deploys functions to an existing Kubernetes cluster that runs the platform.
 These platforms share one implementation (`sebs/kubernetes`): functions are
@@ -588,6 +588,32 @@ autoscaler's next tick (up to 2 seconds) before a pod is created. SeBS therefore
 annotation `autoscaling.knative.dev/target-burst-capacity: "-1"`, which keeps the activator
 in the request path, and waits until the autoscaler decided on zero pods before a deployment
 is done. Cold starts then match those after Knative scaled an idle function to zero.
+
+### Fission
+
+Tested with Fission 1.27; Python 3.11 and 3.12, Node.js 22 (required by Fission's Node.js environment).
+
+```bash
+V=v1.27.0
+kubectl apply --server-side -k "github.com/fission/fission/crds/v1?ref=$V"
+kubectl create namespace fission
+helm upgrade --install fission fission-all --repo https://fission.github.io/fission-charts/ \
+  --version $V --namespace fission --wait \
+  --set routerServiceType=NodePort,routerPort=31314,defaultNamespace=default
+```
+
+Each function has its own environment, whose runtime image is the function image: Fission's
+environment server of the language with the benchmark and its dependencies installed. The
+package only contains a stub that imports the benchmark. Fission's builder is not used.
+Settings in `configs/fission.json`: `router` (e.g., `http://<node IP>:31314`), `executor`,
+`poolSize`, and `idleTimeout`. The executor is `poolmgr` (requests specialize a pod from a
+pool of `poolSize` generic pods) or `newdeploy` (a deployment per function, scaled from
+zero); it is part of the function name, so both variants can be deployed side by side.
+Enforcing a cold start deletes the specialized pod (`poolmgr`), or waits until Fission has
+scaled the idle deployment to zero (`newdeploy`), which takes `idleTimeout` seconds; use a
+small value for cold-start experiments. Functions and their pods must be in one namespace.
+Fission's function timeout includes the start of a pod; SeBS sets it to the function timeout
+plus 60 seconds.
 
 ### Output of the function wrapper
 
