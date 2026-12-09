@@ -226,7 +226,7 @@ class Fission(KubernetesSystem):
         ]
 
     def deploy(self, function: KubernetesFunction, code_package: Benchmark) -> HTTPTrigger:
-        """Create or update the Fission resources and wait for the environment pool.
+        """Create or update the Fission resources and wait until the new image is in place.
 
         Args:
             function: Function
@@ -235,19 +235,25 @@ class Fission(KubernetesSystem):
         Returns:
             HTTP trigger of the router
         """
+        pods = ["get", "pods", "-l", f"functionName={function.name}", "-o", "name"]
+        replaced = bool(self.kubectl(*pods).strip())
         for resource in self.resources(function, code_package):
             self.apply(resource)
+        # The executor creates and updates the deployment asynchronously: the pool of generic
+        # pods (poolmgr) or the deployment of the function (newdeploy). Until it runs the
+        # new image, requests are served by the previous one.
+        selector = f"environmentName={function.name},executorType={self.config.executor}"
+        images = "jsonpath={.items[*].spec.template.spec.containers[*].image}"
+        deadline = time.time() + 300
+        while (
+            function.config.docker_image
+            not in self.kubectl("get", "deployment", "-l", selector, "-o", images).split()
+        ):
+            if time.time() > deadline:
+                raise RuntimeError(f"Fission did not deploy the image of {function.name}!")
+            time.sleep(0.5)
+        self.kubectl("rollout", "status", "deployment", "-l", selector, "--timeout=300s")
         if self.config.executor == "poolmgr":
-            # The pool is created asynchronously; wait until it exists, then until it runs.
-            selector = f"environmentName={function.name}"
-            deadline = time.time() + 300
-            while not self.kubectl("get", "deployment", "-l", selector, "-o", "name").strip():
-                if time.time() > deadline:
-                    raise RuntimeError(f"Fission did not create the pool of {function.name}!")
-                time.sleep(1)
-            self.kubectl(
-                "wait", "deployment", "-l", selector, "--for=condition=Available", "--timeout=300s"
-            )
             # Pods specialized before an update would keep serving the old image.
             self.kubectl("delete", "pods", "-l", f"functionName={function.name}", "--wait=false")
         # The router adds the route of a new trigger asynchronously. The route accepts
@@ -258,6 +264,16 @@ class Fission(KubernetesSystem):
             if time.time() > deadline:
                 raise RuntimeError(f"The Fission router has no route for {function.name}!")
             time.sleep(0.5)
+        if replaced:
+            # The router keeps its connection to the previous pod, which answers or fails
+            # the next request while it terminates. The handler answers a probe with the
+            # name of its pod and without running the benchmark; probe until a current pod
+            # answers.
+            names = "jsonpath={range .items[*]}{.metadata.name}={.metadata.deletionTimestamp} {end}"
+            while f"{self.probe(url)}=" not in self.kubectl(*pods[:-1], names).split():
+                if time.time() > deadline:
+                    raise RuntimeError(f"{function.name} does not answer after its update!")
+                time.sleep(0.5)
         return HTTPTrigger(url)
 
     @staticmethod
@@ -274,6 +290,22 @@ class Fission(KubernetesSystem):
             return requests.get(url, timeout=5).status_code == 405
         except requests.RequestException:
             return False
+
+    @staticmethod
+    def probe(url: str) -> Optional[str]:
+        """Send a request that the function handler answers without running the benchmark.
+
+        Args:
+            url: URL of the function at the router
+
+        Returns:
+            Name of the pod that answered, or None if the request failed
+        """
+        try:
+            response = requests.post(url, headers={"X-SeBS-Probe": "1"}, timeout=30)
+            return response.text.strip() if response.status_code == 200 else None
+        except requests.RequestException:
+            return None
 
     def enforce_cold_start(self, functions: List[Function], code_package: Benchmark) -> None:
         """Wait until the functions have no pods, so that the next request is cold.

@@ -6,4 +6,7 @@ const handler = require('./handler');
 
 handler.load();
 
-module.exports = async (context) => ({ status: 200, body: await handler.invoke(context.request.body || {}) });
+// SeBS probes the function after an update; a probe must not run the benchmark.
+module.exports = async (context) => context.request.headers['x-sebs-probe']
+  ? { status: 200, body: require('os').hostname() }
+  : { status: 200, body: await handler.invoke(context.request.body || {}) };
