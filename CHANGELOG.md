@@ -2,6 +2,8 @@
 
 ### Features
 
+* New microbenchmark `050.init-sleep` with a known initialization time (1 s) and execution time, to validate that measurements attribute time to the right stage.
+
 * Cold start enforcement for the local deployment: SeBS replaces the function container, and the local function servers report the first invocation of a container as cold. Requires the updated local run images.
 
 * [RustFS](https://github.com/rustfs/rustfs) is the new default S3-compatible object storage for local and OpenWhisk deployments. Minio is deprecated and kept for reproducibility (`configs/storage-minio.json`). The self-hosted object storage implementation is now shared between backends.
