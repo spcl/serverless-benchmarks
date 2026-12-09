@@ -18,7 +18,8 @@ import logging
 import os
 import re
 import uuid
-from typing import cast, Dict, List, Optional
+from enum import Enum
+from typing import cast, Dict, List, Optional, Tuple
 
 from sebs.azure.cli import AzureCLI
 from sebs.azure.cloud_resources import CosmosDBAccount
@@ -764,27 +765,167 @@ class AzureResources(Resources):
         return ret
 
 
+# https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan#instance-sizes
+FLEX_INSTANCE_MEMORY_SIZES: Tuple[int, ...] = (512, 2048, 4096)
+
+
+class AzurePlan(str, Enum):
+    """Azure Functions hosting plan types supported by SeBS."""
+
+    CONSUMPTION = "consumption"
+    FLEX_CONSUMPTION = "flex-consumption"
+
+
+class FlexConsumptionConfig:
+    """Configuration for Azure Functions Flex Consumption hosting plan.
+
+    Instance memory size is driven by each benchmark's `memory` setting (snapped
+    to the nearest supported Flex Consumption tier: 512, 2048, or 4096 MB).
+
+    Attributes:
+        maximum_instance_count: Maximum scale-out instance count (40-1000)
+        always_ready_instances: Number of pre-warmed always-ready HTTP instances (>= 0)
+        per_instance_concurrency: Optional maximum concurrent HTTP requests per instance
+    """
+
+    def __init__(
+        self,
+        maximum_instance_count: int = 40,
+        always_ready_instances: int = 0,
+        per_instance_concurrency: Optional[int] = None,
+    ) -> None:
+        """Initialize Flex Consumption plan configuration.
+
+        Args:
+            maximum_instance_count: Maximum scale-out instance count (40-1000)
+            always_ready_instances: Always-ready HTTP instance count (>= 0)
+            per_instance_concurrency: Optional per-instance HTTP concurrency (>= 1).
+                Default depends on runtime and instance size; see
+                https://learn.microsoft.com/en-us/azure/azure-functions/functions-concurrency#http-trigger-concurrency
+
+        Raises:
+            ValueError: If any parameter is outside Azure Flex Consumption limits.
+        """
+        if not 40 <= maximum_instance_count <= 1000:
+            raise ValueError(
+                f"Flex Consumption maximum_instance_count must be between 40 and 1000, "
+                f"got {maximum_instance_count}"
+            )
+        if always_ready_instances < 0:
+            raise ValueError(
+                f"Flex Consumption always_ready_instances must be >= 0, "
+                f"got {always_ready_instances}"
+            )
+        if per_instance_concurrency is not None and per_instance_concurrency < 1:
+            raise ValueError(
+                f"Flex Consumption per_instance_concurrency must be >= 1, "
+                f"got {per_instance_concurrency}"
+            )
+        self.maximum_instance_count = maximum_instance_count
+        self.always_ready_instances = always_ready_instances
+        self.per_instance_concurrency = per_instance_concurrency
+
+    def serialize(self) -> dict:
+        """Serialize Flex Consumption configuration to dictionary.
+
+        Returns:
+            Dictionary containing Flex Consumption settings.
+        """
+        out: Dict[str, object] = {
+            "maximum-instance-count": self.maximum_instance_count,
+            "always-ready-instances": self.always_ready_instances,
+        }
+        if self.per_instance_concurrency is not None:
+            out["per-instance-concurrency"] = self.per_instance_concurrency
+        return out
+
+    @staticmethod
+    def deserialize(dct: Optional[dict]) -> FlexConsumptionConfig:
+        """Deserialize Flex Consumption configuration from dictionary.
+
+        Accepts either hyphenated or underscored keys for convenience.
+
+        Args:
+            dct: Configuration dictionary or None for defaults
+
+        Returns:
+            FlexConsumptionConfig instance.
+        """
+        if not dct:
+            return FlexConsumptionConfig()
+        max_instances = int(
+            dct.get("maximum-instance-count", dct.get("maximum_instance_count", 40))
+        )
+        always_ready = int(dct.get("always-ready-instances", dct.get("always_ready_instances", 0)))
+        concurrency_val = dct.get("per-instance-concurrency", dct.get("per_instance_concurrency"))
+        per_instance_concurrency = int(concurrency_val) if concurrency_val is not None else None
+        return FlexConsumptionConfig(
+            maximum_instance_count=max_instances,
+            always_ready_instances=always_ready,
+            per_instance_concurrency=per_instance_concurrency,
+        )
+
+
 class AzureConfig(Config):
     """Complete Azure configuration for SeBS benchmarking.
 
-    Combines Azure credentials and resources into a single configuration
-    object for managing Azure serverless function deployments.
+    Combines Azure credentials, resources, and hosting plan settings into a single
+    configuration object for managing Azure serverless function deployments.
 
     Attributes:
         _credentials: Azure service principal credentials
         _resources: Azure resource management instance
+        _plan: Azure Functions hosting plan ('consumption' or 'flex-consumption')
+        _flex_consumption: Flex Consumption plan configuration settings
     """
 
-    def __init__(self, credentials: AzureCredentials, resources: AzureResources) -> None:
+    def __init__(
+        self,
+        credentials: AzureCredentials,
+        resources: AzureResources,
+        plan: AzurePlan = AzurePlan.CONSUMPTION,
+        flex_consumption: Optional[FlexConsumptionConfig] = None,
+    ) -> None:
         """Initialize Azure configuration.
 
         Args:
             credentials: Azure service principal credentials
             resources: Azure resource management instance
+            plan: Azure Functions hosting plan
+            flex_consumption: Optional Flex Consumption configuration
         """
         super().__init__(name="azure")
         self._credentials = credentials
         self._resources = resources
+        self._plan = plan
+        self._flex_consumption = flex_consumption or FlexConsumptionConfig()
+
+    @property
+    def plan(self) -> AzurePlan:
+        """Get configured Azure Functions hosting plan.
+
+        Returns:
+            AzurePlan enum value.
+        """
+        return self._plan
+
+    @property
+    def is_flex_consumption(self) -> bool:
+        """Check whether the Flex Consumption hosting plan is enabled.
+
+        Returns:
+            True if configured for Flex Consumption, False otherwise.
+        """
+        return self._plan == AzurePlan.FLEX_CONSUMPTION
+
+    @property
+    def flex_consumption(self) -> FlexConsumptionConfig:
+        """Get Flex Consumption plan configuration.
+
+        Returns:
+            FlexConsumptionConfig instance.
+        """
+        return self._flex_consumption
 
     @property
     def credentials(self) -> AzureCredentials:
@@ -814,13 +955,21 @@ class AzureConfig(Config):
         """
         config = cast(AzureConfig, cfg)
         config._region = dct["region"]
+        plan_val = dct.get("plan", AzurePlan.CONSUMPTION.value)
+        config._plan = AzurePlan(plan_val)
+        flex_cfg = dct.get("flex-consumption") or dct.get("flex_consumption")
+        if flex_cfg:
+            config._flex_consumption = FlexConsumptionConfig.deserialize(flex_cfg)
+        elif config._plan == AzurePlan.FLEX_CONSUMPTION:
+            # Also accept top-level Flex keys for flat configs.
+            config._flex_consumption = FlexConsumptionConfig.deserialize(dct)
 
     @staticmethod
     def deserialize(config: dict, cache: Cache, handlers: LoggingHandlers) -> Config:
         """Deserialize complete Azure configuration.
 
         Creates AzureConfig instance from configuration dictionary and cache,
-        combining credentials and resources with region information.
+        combining credentials, resources, region, and hosting plan settings.
 
         Args:
             config: Configuration dictionary
@@ -849,12 +998,18 @@ class AzureConfig(Config):
     def update_cache(self, cache: Cache) -> None:
         """Update complete configuration in cache.
 
-        Persists region, credentials, and resources to filesystem cache.
+        Persists region, hosting plan, credentials, and resources to filesystem cache.
 
         Args:
             cache: Cache instance for storing configuration
         """
         cache.update_config(val=self.region, keys=["azure", "region"])
+        cache.update_config(val=self._plan.value, keys=["azure", "plan"])
+        if self.is_flex_consumption:
+            cache.update_config(
+                val=self._flex_consumption.serialize(),
+                keys=["azure", "flex-consumption"],
+            )
         self.credentials.update_cache(cache)
         self.resources.update_cache(cache)
 
@@ -864,10 +1019,13 @@ class AzureConfig(Config):
         Returns:
             Dictionary containing all Azure configuration data.
         """
-        out = {
+        out: Dict[str, object] = {
             "name": "azure",
             "region": self._region,
+            "plan": self._plan.value,
             "credentials": self._credentials.serialize(),
             "resources": self._resources.serialize(),
         }
+        if self.is_flex_consumption:
+            out["flex-consumption"] = self._flex_consumption.serialize()
         return out
