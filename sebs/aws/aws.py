@@ -851,10 +851,15 @@ class AWS(System):
         query_id = query["queryId"]
         response = None
 
-        while response is None or response["status"] == "Running":
+        while response is None or response["status"] in ("Scheduled", "Running"):
             self.logging.info("Waiting for AWS query to complete ...")
             time.sleep(1)
             response = self.logs_client.get_query_results(queryId=query_id)
+        if response["status"] != "Complete":
+            raise RuntimeError(
+                f"CloudWatch metrics query {query_id} ended with {response['status']}"
+            )
+
         # results contain a list of matches
         # each match has multiple parts, we look at `@message` since this one
         # contains the report of invocation
