@@ -594,4 +594,5 @@ is done. Cold starts then match those after Knative scaled an idle function to z
 In addition to the usual output, the wrappers of these platforms report the pod
 (`hostname`) and timestamps (`timestamps`) of the container start, the wrapper load, the
 benchmark import, and the arrival of the request. A request is cold (`is_cold`) if it is
-the first one of its process.
+the first one of its process. With `sebs.kubernetes.pods.PodWatcher`, which records when
+pods are created, scheduled, and ready, an invocation can be split into platform stages.

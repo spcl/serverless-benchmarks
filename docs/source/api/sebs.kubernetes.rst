@@ -44,6 +44,14 @@ sebs.kubernetes.kubernetes module
    :undoc-members:
    :no-index:
 
+sebs.kubernetes.pods module
+---------------------------
+
+.. automodule:: sebs.kubernetes.pods
+   :members:
+   :show-inheritance:
+   :undoc-members:
+   :no-index:
 
 sebs.kubernetes.triggers module
 -------------------------------

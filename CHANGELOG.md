@@ -2,7 +2,7 @@
 
 ### Features
 
-* New platform: [Knative](docs/platforms.md#knative) Serving, for Python and Node.js, on a new common base for platforms on Kubernetes (`sebs/kubernetes`): functions are container images deployed by digest with `kubectl`, with cold-start enforcement, object and NoSQL storage; on Knative, the enforced cold start is not delayed by the autoscaler's tick (target burst capacity -1). The function wrappers report timestamps of the container start, the benchmark import, and the request. Regression suites run on kind (`.github/workflows/regression-kubernetes.yml`).
+* New platform: [Knative](docs/platforms.md#knative) Serving, for Python and Node.js, on a new common base for platforms on Kubernetes (`sebs/kubernetes`): functions are container images deployed by digest with `kubectl`, with cold-start enforcement, object and NoSQL storage; on Knative, the enforced cold start is not delayed by the autoscaler's tick (target burst capacity -1). The function wrappers report timestamps of the container start, the benchmark import, and the request, and `PodWatcher` records the pod lifecycle, so that invocations can be split into platform stages. Regression suites run on kind (`.github/workflows/regression-kubernetes.yml`).
 
 * Cold start enforcement for the local deployment: SeBS replaces the function container, and the local function servers report the first invocation of a container as cold. Requires the updated local run images.
 
