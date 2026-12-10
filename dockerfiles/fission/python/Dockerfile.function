@@ -1,0 +1,25 @@
+ARG BASE_IMAGE
+FROM $BASE_IMAGE
+ARG VERSION
+ENV PYTHON_VERSION=${VERSION} PYTHONUNBUFFERED=1 PYTHONPATH=/sebs
+
+# From github.com/fission/environments (Apache-2.0), fetched when the image is built.
+# Fission's Python environment server, installed as in its Debian variant (Dockerfile-buster).
+ARG FISSION_ENV=https://raw.githubusercontent.com/fission/environments/45815b42c733a396cc37a9ca14ec052b13cf3826/python
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libev-dev \
+    && rm -rf /var/lib/apt/lists/*
+ADD $FISSION_ENV/requirements.txt $FISSION_ENV/server.py $FISSION_ENV/flask_sockets.py $FISSION_ENV/socket_tracker.py /app/
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+# The wrapper runs next to the benchmark package 'function'.
+WORKDIR /sebs
+COPY . function/
+RUN mv function/fission_handler.py function/handler.py . \
+    && touch function/__init__.py \
+    && if test -f "function/requirements.txt.${PYTHON_VERSION}"; then \
+         pip install --no-cache-dir -r function/requirements.txt -r function/requirements.txt.${PYTHON_VERSION}; \
+       else pip install --no-cache-dir -r function/requirements.txt; fi
+
+WORKDIR /app
+ENTRYPOINT ["python3"]
+CMD ["server.py"]

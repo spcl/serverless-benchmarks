@@ -1,4 +1,4 @@
-name: Knative Regression on kind
+name: Knative and Fission Regression on kind
 
 on:
   workflow_call:
@@ -18,13 +18,17 @@ jobs:
   regression:
     strategy:
       matrix:
-        platform: [knative]
+        platform: [knative, fission]
         language: [python, nodejs]
         include:
           - language: python
             version: "3.11"
           - language: nodejs
             version: "20"
+          # Fission's Node.js environment needs Node.js 22.
+          - platform: fission
+            language: nodejs
+            version: "22"
       fail-fast: false
 
     name: ${{ matrix.platform }} ${{ matrix.language }} ${{ matrix.version }}
@@ -36,6 +40,7 @@ jobs:
       KIND_NODE_IMAGE: kindest/node:v1.35.8
       KUBECTL_VERSION: v1.35.8
       KNATIVE_VERSION: knative-v1.24.0
+      FISSION_VERSION: v1.27.0
       REGISTRY_NAME: kind-registry
       REGISTRY_PORT: "5000"
       RESOURCE_PREFIX: ci
@@ -125,6 +130,16 @@ jobs:
             '{"spec":{"type":"NodePort","ports":[{"name":"http2","port":80,"targetPort":8080,"nodePort":31080}]}}'
           kubectl wait --for=condition=Available deployment --all -n knative-serving --timeout=300s
           kubectl wait --for=condition=Available deployment --all -n kourier-system --timeout=300s
+
+      - name: Install Fission
+        if: matrix.platform == 'fission'
+        run: |
+          kubectl apply --server-side -k "github.com/fission/fission/crds/v1?ref=${FISSION_VERSION}"
+          kubectl create namespace fission
+          helm upgrade --install fission fission-all \
+            --repo https://fission.github.io/fission-charts/ --version ${FISSION_VERSION} \
+            --namespace fission --wait --timeout 10m \
+            --set routerServiceType=NodePort,routerPort=31314,defaultNamespace=default
 
       - name: Create regression config
         run: |

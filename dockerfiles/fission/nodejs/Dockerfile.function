@@ -1,0 +1,20 @@
+ARG BASE_IMAGE
+FROM $BASE_IMAGE
+
+# From github.com/fission/environments (Apache-2.0), fetched when the image is built.
+# Fission's Node.js environment server, installed as in its own image.
+ARG FISSION_ENV=https://raw.githubusercontent.com/fission/environments/45815b42c733a396cc37a9ca14ec052b13cf3826/nodejs
+WORKDIR /usr/src/app
+ADD $FISSION_ENV/package.json $FISSION_ENV/package-lock.json $FISSION_ENV/server.js ./
+RUN npm ci && npm cache clean --force
+
+# The wrapper runs next to the benchmark in 'function'.
+WORKDIR /sebs
+COPY . function/
+RUN mv function/fission_handler.js function/handler.js . \
+    && cd function \
+    && npm install --no-package-lock --omit=dev \
+    && npm cache clean --force
+
+WORKDIR /usr/src/app
+CMD ["node", "server.js"]

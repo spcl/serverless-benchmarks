@@ -214,6 +214,10 @@ class SeBS(LoggingBase):
             from sebs.openwhisk import OpenWhisk
 
             implementations["openwhisk"] = OpenWhisk
+        if has_platform("fission"):
+            from sebs.fission import Fission
+
+            implementations["fission"] = Fission
         if has_platform("knative"):
             from sebs.knative import Knative
 
