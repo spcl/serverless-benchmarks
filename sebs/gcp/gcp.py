@@ -1871,6 +1871,10 @@ class CloudFunctionGen2Strategy(DeploymentStrategy):
         if code_package.code_location is None:
             raise RuntimeError("Code location is not set for GCP deployment")
 
+        dep_config = self.config.deployment_config.function_gen2_config
+        if dep_config.cpu_throttle and float(dep_config.vcpus) < 1.0:
+            self._apply_run_resource_flags(function.name, only_enable_throttle=True)
+
         full_func_name = self.get_full_function_name(
             self.config.project_name, self.config.region, function.name
         )
@@ -1900,6 +1904,19 @@ class CloudFunctionGen2Strategy(DeploymentStrategy):
         Returns:
             Placeholder version value for interface compatibility.
         """
+        # The flags will be applied in `wait_for_deployment` at the end
+        # of this function. However, when going from >= 1 CPU to < 1 CPU,
+        # we must ensure that ``cpu_idle`` (``cpu_throttle`` in SeBS) is
+        # enabled (GCP requires this). If we would NOT already activate
+        # throttling here, then functions().patch(...) would try to update
+        # to < 1 CPU with throttle still deactivated, leading to an error.
+        # Also, we still have to apply the flags at the end in `wait_for_deployment`,
+        # since functions().patch(...) resets ``startupCpuBoost`` to true, and
+        # we have to overwrite it with the user configuration.
+        dep_config = self.config.deployment_config.function_gen2_config
+        if dep_config.cpu_throttle and float(dep_config.vcpus) < 1.0:
+            self._apply_run_resource_flags(function.name, only_enable_throttle=True)
+
         full_func_name = self.get_full_function_name(
             self.config.project_name, self.config.region, function.name
         )
@@ -1942,6 +1959,83 @@ class CloudFunctionGen2Strategy(DeploymentStrategy):
 
         self._wait_for_active_status(func_name)
         delattr(self, "_operation_response")
+        self._apply_run_resource_flags(func_name)
+
+    def _apply_run_resource_flags(self, func_name: str, only_enable_throttle: bool = False) -> None:
+        """Apply Cloud Run CPU boost and throttling flags to the backing service.
+
+        The Cloud Functions v2 ``ServiceConfig`` resource does not expose
+        ``startupCpuBoost`` or ``cpuIdle`` (``cpu_throttle`` in SeBS), and
+        resets ``startupCpuBoost`` to ``True`` on every function create or
+        patch. This function sets the two fields on the underlying Cloud Run
+        v2 service after deployment.
+
+        Args:
+            func_name: Function name whose backing Cloud Run service to update.
+            only_enable_throttle: If True, only patch when ``cpuIdle`` is
+                currently False so a subsequent Cloud Functions v2 patch can
+                lower ``availableCpu`` below 1 vCPU.
+        """
+        dep_config = self.config.deployment_config.function_gen2_config
+        service_name = func_name.replace("_", "-").lower()
+        full_service_name = (
+            f"projects/{self.config.project_name}/locations/{self.config.region}"
+            f"/services/{service_name}"
+        )
+
+        get_req = self.run_client.projects().locations().services().get(name=full_service_name)
+        svc = self._execute_with_retry(self.logging, get_req)
+        template = svc.get("template", {})
+        containers = template.get("containers", [])
+        if not containers:
+            return
+
+        resources = containers[0].setdefault("resources", {})
+        # Protobuf omits False booleans in JSON responses.
+        current_boost = bool(resources.get("startupCpuBoost", False))
+        current_throttle = bool(resources.get("cpuIdle", False))
+        if only_enable_throttle:
+            if current_throttle:
+                return
+            resources["cpuIdle"] = True
+        else:
+            if (
+                current_boost == dep_config.cpu_boost
+                and current_throttle == dep_config.cpu_throttle
+            ):
+                return
+            resources["startupCpuBoost"] = dep_config.cpu_boost
+            resources["cpuIdle"] = dep_config.cpu_throttle
+        template.pop("revision", None)
+
+        self.logging.info(
+            f"Updating Cloud Run resource flags for {func_name}: "
+            f"startupCpuBoost={bool(resources.get('startupCpuBoost', False))}, "
+            f"cpuIdle={bool(resources.get('cpuIdle', False))}"
+        )
+        patch_req = (
+            self.run_client.projects()
+            .locations()
+            .services()
+            .patch(
+                name=full_service_name,
+                body={"template": template},  # type: ignore[arg-type]
+                updateMask="template",
+            )
+        )
+        op_res = self._execute_with_retry(self.logging, patch_req)
+        op_name = op_res["name"]
+        wait_req = (
+            self.run_client.projects()
+            .locations()
+            .operations()
+            .wait(name=op_name)  # type: ignore[call-arg]
+        )
+        wait_res = self._execute_with_retry(self.logging, wait_req)
+        if "error" in wait_res:
+            raise RuntimeError(
+                f"Cloud Run resource flag update failed for {func_name}: {wait_res['error']}"
+            )
 
     def _wait_for_active_status(self, func_name: str, timeout: int = 300) -> None:
         """Poll the Gen2 function until it reaches the ACTIVE state.
