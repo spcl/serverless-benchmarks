@@ -2,6 +2,8 @@
 
 ### Features
 
+* New platform: [Knative](docs/platforms.md#knative) Serving, for Python and Node.js, on a new common base for platforms on Kubernetes (`sebs/kubernetes`): functions are container images deployed by digest with `kubectl`, with cold-start enforcement, object and NoSQL storage; on Knative, the enforced cold start is not delayed by the autoscaler's tick (target burst capacity -1). The function wrappers report timestamps of the container start, the benchmark import, and the request. Regression suites run on kind (`.github/workflows/regression-kubernetes.yml`).
+
 * Cold start enforcement for the local deployment: SeBS replaces the function container, and the local function servers report the first invocation of a container as cold. Requires the updated local run images.
 
 * [RustFS](https://github.com/rustfs/rustfs) is the new default S3-compatible object storage for local and OpenWhisk deployments. Minio is deprecated and kept for reproducibility (`configs/storage-minio.json`). The self-hosted object storage implementation is now shared between backends.

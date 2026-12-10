@@ -20,6 +20,7 @@ import docker
 
 import sebs
 from sebs import SeBS
+from sebs.sebs_types import Platforms
 from sebs.sebs_types import Storage as StorageTypes
 from sebs.sebs_types import NoSQLStorage as NoSQLStorageTypes
 from sebs.regression import regression_suite
@@ -115,7 +116,7 @@ def common_params(func):
     @click.option(
         "--deployment",
         default=None,
-        type=click.Choice(["azure", "aws", "gcp", "local", "openwhisk"]),
+        type=click.Choice([platform.value for platform in Platforms]),
         help="Cloud deployment to use.",
     )
     @click.option(
@@ -1032,7 +1033,7 @@ def docker_cmd():
 @click.option(
     "--deployment",
     default=None,
-    type=click.Choice(["local", "aws", "azure", "gcp", "openwhisk"]),
+    type=click.Choice([platform.value for platform in Platforms]),
     help="Deployment platform to build images for",
 )
 @click.option(
@@ -1129,7 +1130,7 @@ def _exit_on_failed_images(operation: str, failed: List[str]) -> None:
 @click.option(
     "--deployment",
     default=None,
-    type=click.Choice(["local", "aws", "azure", "gcp", "openwhisk"]),
+    type=click.Choice([platform.value for platform in Platforms]),
     help="Deployment platform to push images for",
 )
 @click.option(

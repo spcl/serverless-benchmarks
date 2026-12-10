@@ -34,6 +34,7 @@ class Platforms(str, Enum):
     - GCP: Google Cloud Platform Cloud Functions
     - LOCAL: Local execution environment
     - OPENWHISK: Apache OpenWhisk
+    - KNATIVE: Knative Serving
     """
 
     AWS = "aws"
@@ -41,6 +42,7 @@ class Platforms(str, Enum):
     GCP = "gcp"
     LOCAL = "local"
     OPENWHISK = "openwhisk"
+    KNATIVE = "knative"
 
 
 class Storage(str, Enum):

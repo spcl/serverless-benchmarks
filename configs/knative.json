@@ -1,0 +1,28 @@
+{
+  "experiments": {
+    "update_code": false,
+    "update_storage": false,
+    "download_results": false,
+    "deployment": "knative",
+    "architecture": "x64",
+    "system_variant": "container",
+    "runtime": {
+      "language": "python",
+      "version": "3.11"
+    }
+  },
+  "deployment": {
+    "name": "knative",
+    "knative": {
+      "namespace": "default",
+      "kubectlExec": "kubectl",
+      "dockerRegistry": "localhost:5000",
+      "ingress": "http://localhost:31080",
+      "domain": "sebs.local",
+      "containerConcurrency": 1,
+      "maxScale": 1,
+      "shutdownStorage": false,
+      "experimentalManifest": false
+    }
+  }
+}

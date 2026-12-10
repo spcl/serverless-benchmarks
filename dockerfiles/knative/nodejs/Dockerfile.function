@@ -1,0 +1,12 @@
+ARG BASE_IMAGE
+FROM $BASE_IMAGE
+
+WORKDIR /app
+COPY . function/
+# The wrapper runs next to the benchmark in 'function'.
+RUN mv function/server.js function/handler.js . \
+    && cd function \
+    && npm install --no-package-lock --omit=dev \
+    && npm cache clean --force
+
+CMD ["node", "server.js"]
