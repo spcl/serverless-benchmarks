@@ -431,6 +431,10 @@ class Config(ABC, LoggingBase):
             from sebs.openwhisk.config import OpenWhiskConfig
 
             implementations["openwhisk"] = OpenWhiskConfig.deserialize
+        if has_platform("nuclio"):
+            from sebs.nuclio import NuclioConfig
+
+            implementations["nuclio"] = NuclioConfig.deserialize
         if has_platform("fission"):
             from sebs.fission import FissionConfig
 

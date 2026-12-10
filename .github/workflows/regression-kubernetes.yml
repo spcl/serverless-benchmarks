@@ -1,4 +1,4 @@
-name: Knative and Fission Regression on kind
+name: Knative, Fission, and Nuclio Regression on kind
 
 on:
   workflow_call:
@@ -18,7 +18,7 @@ jobs:
   regression:
     strategy:
       matrix:
-        platform: [knative, fission]
+        platform: [knative, fission, nuclio]
         language: [python, nodejs]
         include:
           - language: python
@@ -41,6 +41,7 @@ jobs:
       KUBECTL_VERSION: v1.35.8
       KNATIVE_VERSION: knative-v1.24.0
       FISSION_VERSION: v1.27.0
+      NUCLIO_CHART_VERSION: 0.23.12
       REGISTRY_NAME: kind-registry
       REGISTRY_PORT: "5000"
       RESOURCE_PREFIX: ci
@@ -140,6 +141,20 @@ jobs:
             --repo https://fission.github.io/fission-charts/ --version ${FISSION_VERSION} \
             --namespace fission --wait --timeout 10m \
             --set routerServiceType=NodePort,routerPort=31314,defaultNamespace=default
+
+      - name: Install Nuclio
+        if: matrix.platform == 'nuclio'
+        run: |
+          helm upgrade --install nuclio nuclio \
+            --repo https://nuclio.github.io/nuclio/charts --version ${NUCLIO_CHART_VERSION} \
+            --namespace nuclio --create-namespace --wait --timeout 10m \
+            --set dashboard.enabled=false
+          kubectl apply -f - <<EOF
+          apiVersion: nuclio.io/v1beta1
+          kind: NuclioProject
+          metadata: {name: default, namespace: nuclio}
+          spec: {}
+          EOF
 
       - name: Create regression config
         run: |

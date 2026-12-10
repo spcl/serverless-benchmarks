@@ -214,6 +214,10 @@ class SeBS(LoggingBase):
             from sebs.openwhisk import OpenWhisk
 
             implementations["openwhisk"] = OpenWhisk
+        if has_platform("nuclio"):
+            from sebs.nuclio import Nuclio
+
+            implementations["nuclio"] = Nuclio
         if has_platform("fission"):
             from sebs.fission import Fission
 
