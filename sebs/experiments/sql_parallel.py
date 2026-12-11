@@ -104,7 +104,12 @@ def validate_provider(settings, deployment):
                 "Azure sql-parallel requires per-instance-concurrency=1 and"
                 " always-ready-instances=0"
             )
-        if max(settings["workers"]) > flex.maximum_instance_count:
+        scheduled_workers = (
+            [v["workers"] for v in settings["variants"] if v["mode"] == "parallel"]
+            if settings.get("variants") is not None
+            else settings["workers"]
+        )
+        if max(scheduled_workers, default=1) > flex.maximum_instance_count:
             raise ValueError("Azure maximum-instance-count must cover the requested worker limit")
         if settings["access-mode"] not in ("azure", "download"):
             raise ValueError("Azure sql-parallel requires access-mode=azure or download")

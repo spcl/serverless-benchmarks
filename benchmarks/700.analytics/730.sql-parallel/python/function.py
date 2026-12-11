@@ -35,8 +35,8 @@ def validate_event(event):
     if "profile" in event and type(event["profile"]) is not bool:
         raise ValueError("profile must be a boolean")
     if "memory_limit_mb" in event:
-        memory = memory_limit_mb()
-        if memory is not None and event["memory_limit_mb"] > int(memory * MEMORY_LIMIT_FRACTION):
+        budget = query_memory_budget_mb()
+        if budget is not None and event["memory_limit_mb"] > budget:
             raise ValueError("Requested DuckDB memory exceeds function budget")
     bucket = event["bucket"]
     if not BUCKET_PATTERN.fullmatch(bucket["bucket"]):
@@ -76,7 +76,14 @@ def memory_limit_mb():
                 return int(value) // 2**20
         except (OSError, ValueError):
             pass
-    # A query budget for the known Consumption host, not its billing memory.
+    return None
+
+
+def query_memory_budget_mb():
+    """Apply memory headroom once; the Azure fallback is already a query budget."""
+    memory = memory_limit_mb()
+    if memory is not None:
+        return int(memory * MEMORY_LIMIT_FRACTION)
     if "WEBSITE_INSTANCE_ID" in os.environ and "STORAGE_CONNECTION_STRING" in os.environ:
         return 1536
     return None
@@ -139,13 +146,9 @@ def connect(workdir, access_mode, options=None):
             "threads": options.get("threads", thread_count()),
         }
     )
-    memory = memory_limit_mb()
-    if memory is not None:
-        con.execute(
-            "SET memory_limit='{}MB'".format(
-                options.get("memory_limit_mb", int(memory * MEMORY_LIMIT_FRACTION))
-            )
-        )
+    budget = query_memory_budget_mb()
+    if budget is not None:
+        con.execute("SET memory_limit='{}MB'".format(options.get("memory_limit_mb", budget)))
     elif "memory_limit_mb" in options:
         con.execute("SET memory_limit='{}MB'".format(options["memory_limit_mb"]))
     if access_mode == "httpfs":
