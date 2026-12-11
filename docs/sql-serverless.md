@@ -54,7 +54,14 @@ input size from silently reusing another size's uploaded files.
 
 ## Cleanup
 
-Use the same config/cache as deployment. Remove functions through
-`sebs resources cleanup --resource-type functions`, then run normal SeBS resource
-cleanup to remove benchmark buckets and other deployment resources. Local result
-files are retained.
+Use the same config, deployment and cache as for the invocation. Remove the functions,
+then the benchmark buckets and other deployment resources:
+
+```bash
+sebs resources cleanup --resource-type functions \
+  --config configs/sql-aws.json --deployment aws --cache cache-sql-aws
+sebs resources cleanup \
+  --config configs/sql-aws.json --deployment aws --cache cache-sql-aws
+```
+
+Local result files are retained.

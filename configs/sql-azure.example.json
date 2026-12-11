@@ -8,7 +8,7 @@
     "system_variant": "package",
     "runtime": {
       "language": "python",
-      "version": "3.12"
+      "version": "3.11"
     },
     "type": "perf-cost",
     "perf-cost": {

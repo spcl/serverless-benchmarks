@@ -53,7 +53,8 @@ Function URLs can be public, and the function puts values from the request into 
 storage requests. It therefore rejects requests with tables outside of a fixed list, unexpected
 characters in object keys and prefixes, or buckets not named `sebs-benchmarks-*`. This limits what
 a request can do, but it is not access control: anyone with the URL can
-still read and write benchmark buckets and spend money. Remove public URLs after running experiments.
+still read benchmark buckets and spend money on invocations and storage requests. Remove public URLs
+after running experiments.
 
 ## One query per invocation
 

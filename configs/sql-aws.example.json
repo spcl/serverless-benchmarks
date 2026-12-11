@@ -22,6 +22,14 @@
       "memory-sizes": [
         2048
       ]
+    },
+    "benchmark-inputs": {
+      "710.sql-query": {
+        "queries": [
+          "q6"
+        ],
+        "access_mode": "httpfs"
+      }
     }
   },
   "deployment": {
