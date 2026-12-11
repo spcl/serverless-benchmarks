@@ -96,4 +96,4 @@ Creates a visualization data for DNA sequence. [Details →](../benchmarks/500.s
 
 Run TPC-H queries with DuckDB over Parquet files in object storage. [Details →](../benchmarks/700.analytics/710.sql-query/README.md)
 
-See the [native SQL setup guide](sql-serverless.md) for the combined SQL integration.
+See the [setup guide](sql-serverless.md) for running it on each platform.

@@ -47,25 +47,12 @@ For each query, `measurement.queries` reports times in microseconds (`connect_ti
 `query_time`), and the `bytes_read`, `get_requests` and `head_requests` reported by DuckDB.
 `setup_time` includes downloads in `download` mode.
 
-## Parallel execution
-
-The native `sql-parallel` experiment coordinates a Starling-style execution over several function
-instances, where workers exchange intermediate data through object storage:
-
-* Q1 and Q6 aggregate groups of files, and then merge the partial aggregates.
-* Q12 hash-partitions both tables on the join key, joins each partition, and then merges the results.
-
-It runs these fixed plans through AWS Lambda library triggers or GCP HTTP triggers,
-see [the parallel-query guide](../../../docs/sql-parallel-aws.md). It records
-whole-query and per-task results, with explicit DuckDB threads/memory and a
-single-invocation baseline. Intermediate objects are retained after the query for inspection.
-
 ## Request validation
 
 Function URLs can be public, and the function puts values from the request into SQL statements and
 storage requests. It therefore rejects requests with tables outside of a fixed list, unexpected
-characters in object keys and prefixes, buckets not named `sebs-benchmarks-*`, or invalid partition
-settings. This limits what a request can do, but it is not access control: anyone with the URL can
+characters in object keys and prefixes, or buckets not named `sebs-benchmarks-*`. This limits what
+a request can do, but it is not access control: anyone with the URL can
 still read and write benchmark buckets and spend money. Remove public URLs after running experiments.
 
 ## One query per invocation
