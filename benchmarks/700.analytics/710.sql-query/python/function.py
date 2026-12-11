@@ -87,12 +87,15 @@ def thread_count():
 
 def storage_access():
     """Return the URL scheme and the DuckDB secret for direct access to storage."""
-    if "MINIO_ADDRESS" in os.environ:
+    # local functions get MINIO_*, OpenWhisk actions get MINIO_STORAGE_*
+    address = os.environ.get("MINIO_ADDRESS") or os.environ.get("MINIO_STORAGE_CONNECTION_URL")
+    if address:
+        access_key = os.environ.get("MINIO_ACCESS_KEY") or os.environ["MINIO_STORAGE_ACCESS_KEY"]
+        secret_key = os.environ.get("MINIO_SECRET_KEY") or os.environ["MINIO_STORAGE_SECRET_KEY"]
         return "s3", (
-            "TYPE s3, KEY_ID '{MINIO_ACCESS_KEY}', SECRET '{MINIO_SECRET_KEY}', "
-            "ENDPOINT '{MINIO_ADDRESS}', URL_STYLE 'path', USE_SSL false, "
+            "TYPE s3, KEY_ID '{}', SECRET '{}', ENDPOINT '{}', URL_STYLE 'path', USE_SSL false, "
             "REGION 'us-east-1'"
-        ).format(**os.environ)
+        ).format(access_key, secret_key, address)
     # set by SeBS on GCP, from the HMAC key of the deployment
     if "GCS_HMAC_KEY_ID" in os.environ:
         return "gs", "TYPE gcs, KEY_ID '{GCS_HMAC_KEY_ID}', SECRET '{GCS_HMAC_SECRET}'".format(
