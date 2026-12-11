@@ -24,7 +24,7 @@
 
 * Change to input of 120.uploader benchmark to conform with new Wikipedia policies (#308)
 
-* Azure: loading resources without a resource group, e.g., a configuration with only `resources_id`, failed with `KeyError: 'resource_group'`.
+* Fix Azure resource loading when no resource group is configured, e.g., when a configuration contains only `resources_id`.
 
 * Pull Minio images from the SeBS archive `spcleth/serverless-benchmarks:minio-reproducibility-archive-<release>`, as MinIO no longer publishes images on Docker Hub or quay.io.
 
