@@ -225,7 +225,7 @@ By default, SeBS deploys Azure Functions on the legacy Linux Consumption plan (`
 }
 ```
 
-When using `flex-consumption`, benchmark memory sizes (`512`, `2048`, `4096` MB) are applied via `az functionapp scale config set --instance-memory`, and unsupported sizes (such as default `128` MB) snap upward to the nearest supported tier with a warning.
+When using `flex-consumption`, benchmark memory sizes (`512`, `2048`, `4096` MB) are applied via `az functionapp scale config set --instance-memory`; sizes below `512` MB (such as the default `128` MB) snap upward to the next supported tier, while sizes above `4096` MB are capped at `4096` MB, with a warning.
 
 ## Google Cloud Functions
 
