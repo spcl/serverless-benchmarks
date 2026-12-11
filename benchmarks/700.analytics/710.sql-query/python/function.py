@@ -35,6 +35,14 @@ def validate_event(event):
     if not KEY_PATTERN.fullmatch(bucket["output"]):
         raise ValueError("Invalid output prefix")
 
+    selected = event.get("queries")
+    if not isinstance(selected, list) or not selected:
+        raise ValueError("Queries must be a non-empty list")
+    if any(not isinstance(name, str) or name not in queries.QUERIES for name in selected):
+        raise ValueError("Unsupported query ID")
+    if len(set(selected)) != len(selected):
+        raise ValueError("Duplicate query ID")
+
     for table, keys in event.get("tables", {}).items():
         if table not in queries.INPUT_TABLES:
             raise ValueError("Invalid table name")
