@@ -840,7 +840,7 @@ class Azure(System):
         )
 
     def delete_function(self, func_name: str, function: Dict) -> None:
-        """Delete an Azure Function App and its associated storage account.
+        """Delete an Azure Function App and dedicated storage, preserving shared data.
 
         Args:
             func_name: Name of the Azure Function App to delete
@@ -862,6 +862,15 @@ class Azure(System):
         except RuntimeError as e:
             self.logging.error(f"Failed to delete the function app {func_name}!")
             raise e
+
+        # Protect shared data even if an older cache recorded it as function storage.
+        shared_storage = self.config.resources.serialize().get("data_storage_account", {})
+        if function_obj.function_storage.account_name == shared_storage.get("account_name"):
+            self.logging.info(
+                "Preserving shared benchmark data storage account "
+                f"{function_obj.function_storage.account_name}"
+            )
+            return
 
         self.logging.info(
             f"Deleting storage account {function_obj.function_storage.account_name} "
@@ -944,6 +953,7 @@ class Azure(System):
         Raises:
             NotImplementedError: If container deployment is requested.
             RuntimeError: If function creation fails.
+            ValueError: If an existing app's storage account cannot be identified.
         """
 
         if system_variant.is_container:
@@ -1002,8 +1012,9 @@ class Azure(System):
                         setting["value"], self.cli_instance
                     )
             if function_storage_account is None:
-                function_storage_account = self.config.resources.data_storage_account(
-                    self.cli_instance
+                raise ValueError(
+                    f"Cannot identify the storage account of existing function app {func_name}; "
+                    "refusing to substitute the shared benchmark data account."
                 )
             self.logging.info("Azure: Selected {} function app".format(func_name))
         except RuntimeError:
