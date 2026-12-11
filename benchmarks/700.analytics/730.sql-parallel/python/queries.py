@@ -101,7 +101,7 @@ QUERIES = {
     """,
 }
 
-# stages of the parallel version, see scripts/sql_parallel.py
+# stages of the parallel version, see sebs/experiments/sql_parallel.py
 STAGES = {
     "q1.partial": """
         SELECT
