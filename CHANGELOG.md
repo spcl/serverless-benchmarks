@@ -2,6 +2,10 @@
 
 ### Features
 
+* New benchmark `710.sql-query`: TPC-H queries with DuckDB over Parquet files in object storage. Input generators can take parameters from the new `benchmark-inputs` section of the experiment config.
+
+* GCP: when `GCS_HMAC_KEY_ID` and `GCS_HMAC_SECRET` are set, SeBS passes them to functions that use storage, giving them S3-compatible access to Cloud Storage.
+
 * Cold start enforcement for the local deployment: SeBS replaces the function container, and the local function servers report the first invocation of a container as cold. Requires the updated local run images.
 
 * [RustFS](https://github.com/rustfs/rustfs) is the new default S3-compatible object storage for local and OpenWhisk deployments. Minio is deprecated and kept for reproducibility (`configs/storage-minio.json`). The self-hosted object storage implementation is now shared between backends.
@@ -11,6 +15,8 @@
 * OpenWhisk: provider metrics include the platform's `waitTime` as `provider_times.waiting`: the time from receiving the request to provisioning a container.
 
 ### Bug Fixes
+
+* The storage cache marked benchmark input as uploaded regardless of the input size, so benchmarks that upload different data for each size skipped the upload for the second size. The cache now records the uploaded sizes.
 
 * AWS: wait for scheduled CloudWatch metrics queries and reject unsuccessful query completion before processing reports.
 

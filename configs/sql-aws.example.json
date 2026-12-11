@@ -1,0 +1,37 @@
+{
+  "experiments": {
+    "deployment": "aws",
+    "update_code": false,
+    "update_storage": false,
+    "download_results": false,
+    "architecture": "x64",
+    "system_variant": "package",
+    "runtime": {
+      "language": "python",
+      "version": "3.12"
+    },
+    "type": "perf-cost",
+    "perf-cost": {
+      "benchmark": "710.sql-query",
+      "experiments": [
+        "warm"
+      ],
+      "input-size": "small",
+      "repetitions": 3,
+      "concurrent-invocations": 1,
+      "memory-sizes": [
+        2048
+      ]
+    }
+  },
+  "deployment": {
+    "name": "aws",
+    "aws": {
+      "region": "us-east-1",
+      "resources": {
+        "lambda-role": "",
+        "use-function-url": false
+      }
+    }
+  }
+}
