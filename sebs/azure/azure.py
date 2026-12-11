@@ -458,9 +458,9 @@ class Azure(System):
     def is_configuration_changed(self, cached_function: Function, benchmark: Benchmark) -> bool:
         """Check whether a cached Azure function's configuration needs updating.
 
-        On Flex Consumption plans, compares the cached instance memory against
-        the resolved Flex tier (512, 2048, or 4096 MB) so snapped benchmark
-        sizes (e.g. 128 MB -> 512 MB) do not trigger redundant updates.
+        On Flex Consumption plans, compares cached memory and timeout plus the
+        live scale configuration. Memory is resolved to a supported Flex tier
+        so snapped sizes do not trigger redundant updates.
 
         Args:
             cached_function: Existing cached function instance
@@ -493,7 +493,38 @@ class Azure(System):
             cached_function.config.timeout = new_timeout
             changed = True
 
+        flex = self.config.flex_consumption
+        scale = self._get_flex_scale_config(cached_function)
+        http = (scale.get("triggers") or {}).get("http") or {}
+        always_ready = next(
+            (
+                item["instanceCount"]
+                for item in scale.get("alwaysReady") or []
+                if item["name"] == "http"
+            ),
+            0,
+        )
+        if (
+            scale.get("maximumInstanceCount") != flex.maximum_instance_count
+            or always_ready != flex.always_ready_instances
+            or (
+                flex.per_instance_concurrency is not None
+                and http.get("perInstanceConcurrency") != flex.per_instance_concurrency
+            )
+        ):
+            self.logging.info("Updating changed Flex Consumption scale settings.")
+            changed = True
+
         return changed
+
+    def _get_flex_scale_config(self, function: Function) -> Dict:
+        """Read the applied scale configuration without relying on cached defaults."""
+        resource_group = self.config.resources.resource_group(self.cli_instance)
+        raw = self.cli_instance.execute(
+            f"az functionapp scale config show --resource-group {resource_group} "
+            f"--name {function.name}"
+        )
+        return json.loads(raw.decode("utf-8"))
 
     def _apply_flex_scale_config(
         self, function: Function, code_package: Benchmark, memory_mb: int
@@ -510,7 +541,8 @@ class Azure(System):
 
         self.cli_instance.execute(
             f"az functionapp scale config set --resource-group {resource_group} "
-            f"--name {function.name} --instance-memory {memory_mb}"
+            f"--name {function.name} --instance-memory {memory_mb} "
+            f"--maximum-instance-count {flex.maximum_instance_count}"
         )
 
         if flex.per_instance_concurrency is not None:
@@ -533,6 +565,15 @@ class Azure(System):
                 f"az functionapp scale config always-ready set "
                 f"--resource-group {resource_group} --name {function.name} "
                 f"--settings http={flex.always_ready_instances}"
+            )
+        elif any(
+            item["name"] == "http"
+            for item in self._get_flex_scale_config(function).get("alwaysReady") or []
+        ):
+            self.cli_instance.execute(
+                f"az functionapp scale config always-ready delete "
+                f"--resource-group {resource_group} --name {function.name} "
+                "--setting-names http"
             )
 
     def publish_function(

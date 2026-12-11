@@ -990,6 +990,10 @@ class AzureConfig(Config):
         if cached_config:
             config_obj.logging.info("Using cached config for Azure")
             AzureConfig.initialize(config_obj, cached_config)
+            if config_obj.is_flex_consumption:
+                requested_flex = config.get("flex-consumption", config.get("flex_consumption"))
+                if requested_flex is not None:
+                    config_obj._flex_consumption = FlexConsumptionConfig.deserialize(requested_flex)
         else:
             config_obj.logging.info("Using user-provided config for Azure")
             AzureConfig.initialize(config_obj, config)
