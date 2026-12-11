@@ -14,6 +14,8 @@
 
 * `sebs docker build --platform` for another architecture (e.g., x64 images on an ARM machine) failed with Docker's containerd image store, the default since Docker 29: "image ... does not provide the specified platform". Docker's build API runs the legacy builder, so SeBS now builds such images with BuildKit (`docker build --platform`).
 
+* AWS: synchronous invocations of functions running longer than 60 seconds were sent again after the boto3 read timeout, up to five times, and failed after about five minutes. Functions are now invoked with a client that waits for the maximum Lambda timeout and does not retry.
+
 * Local functions failed to start when their server needed more than 2.5 seconds, e.g., Node.js containers emulated with QEMU; SeBS now waits up to 30 seconds.
 
 * `sebs docker build` and `sebs docker push` exit with status 1 and list the failed images when an image fails; they always exited with 0.
