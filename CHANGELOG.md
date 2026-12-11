@@ -28,6 +28,8 @@
 
 * Fix restoring the cached configuration of self-hosted storage (Minio, ScyllaDB), and make the OpenWhisk `shutdownStorage` option work again.
 
+* `sebs storage start all` failed with `KeyError` when the configuration had only one of object and NoSQL storage, leaving a running container behind. It now starts every configured storage.
+
 * OpenWhisk: store the Docker image of newly created actions in the function cache, and download provider metrics of invocations through the library trigger, which did not record the activation ID.
 
 ### Improvements
