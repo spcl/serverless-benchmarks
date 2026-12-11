@@ -26,3 +26,6 @@ separate from 710, so old cold/cache measurements must not be assumed identical.
 
 See [the native parallel experiment guide](../../../docs/sql-parallel-aws.md)
 for scheduling, validation, measurement scope, provider requirements and processing.
+
+AWS x64 requires Python 3.12 or newer because DuckDB 2.0.0 wheels are not
+compatible with the glibc version in the Lambda Python 3.11 runtime.
