@@ -781,8 +781,8 @@ class AzurePlan(str, Enum):
 class FlexConsumptionConfig:
     """Configuration for Azure Functions Flex Consumption hosting plan.
 
-    Instance memory size is driven by each benchmark's `memory` setting (snapped
-    to the nearest supported Flex Consumption tier: 512, 2048, or 4096 MB).
+    Instance memory size is driven by each benchmark's `memory` setting (rounded
+    up to the next supported tier, capped at 4096 MB: 512, 2048, or 4096 MB).
 
     Attributes:
         maximum_instance_count: Maximum scale-out instance count (40-1000)

@@ -36,7 +36,7 @@ build time. GCS/httpfs requires `GCS_HMAC_KEY_ID` and `GCS_HMAC_SECRET` in the s
 performing deployment; SeBS passes these to the function.
 
 ```bash
-sebs benchmark invoke 710.sql-query test \
+sebs benchmark invoke 710.sql-query test --validate \
   --config configs/sql-aws.json --deployment aws \
   --cache cache-sql-aws --output-dir results/sql-aws/test
 sebs benchmark process \
