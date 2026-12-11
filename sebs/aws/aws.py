@@ -364,7 +364,7 @@ class AWS(System):
                 ret["Configuration"]["FunctionArn"],
                 code_package.hash,
                 language_runtime,
-                self.config.resources.lambda_role(self.session),
+                self._execution_role(code_package),
                 function_cfg,
             )
             self.update_function(lambda_function, code_package, system_variant, container_uri)
@@ -373,7 +373,7 @@ class AWS(System):
         except self.client.exceptions.ResourceNotFoundException:
             create_function_params = {
                 "FunctionName": func_name,
-                "Role": self.config.resources.lambda_role(self.session),
+                "Role": self._execution_role(code_package),
                 "MemorySize": memory,
                 "Timeout": timeout,
                 "Architectures": [self._map_architecture(architecture)],
@@ -420,6 +420,7 @@ class AWS(System):
             create_function_params = {
                 k: v for k, v in create_function_params.items() if v is not None
             }
+            create_function_params.update(self._function_options(code_package))
             ret = self.client.create_function(**create_function_params)
 
             lambda_function = LambdaFunction(
@@ -428,7 +429,7 @@ class AWS(System):
                 ret["FunctionArn"],
                 code_package.hash,
                 language_runtime,
-                self.config.resources.lambda_role(self.session),
+                self._execution_role(code_package),
                 function_cfg,
                 code_bucket,
             )
@@ -550,7 +551,9 @@ class AWS(System):
         # We can only update storage configuration once it has been processed for this benchmark
         assert code_package.has_input_processed
 
-        envs = env_variables.copy()
+        options = self._function_options(code_package)
+        network = {key: value for key, value in options.items() if key in ("VpcConfig", "Role")}
+        envs = {**options.get("Environment", {}).get("Variables", {}), **env_variables}
         if code_package.uses_nosql:
             nosql_storage = self.system_resources.get_nosql_storage()
             for original_name, actual_name in nosql_storage.get_tables(
@@ -575,14 +578,18 @@ class AWS(System):
                 Timeout=function.config.timeout,
                 MemorySize=function.config.memory,
                 Environment={"Variables": envs},
+                **network,
             )
         else:
             self.client.update_function_configuration(
                 FunctionName=function.name,
                 Timeout=function.config.timeout,
                 MemorySize=function.config.memory,
+                **network,
             )
         self.wait_function_updated(function)
+        if "Role" in options:
+            function.role = options["Role"]
         self.logging.info(f"Updated configuration of {function.name} function. ")
 
     # @staticmethod
@@ -851,10 +858,15 @@ class AWS(System):
         query_id = query["queryId"]
         response = None
 
-        while response is None or response["status"] == "Running":
+        while response is None or response["status"] in ("Scheduled", "Running"):
             self.logging.info("Waiting for AWS query to complete ...")
             time.sleep(1)
             response = self.logs_client.get_query_results(queryId=query_id)
+        if response["status"] != "Complete":
+            raise RuntimeError(
+                f"CloudWatch metrics query {query_id} ended with {response['status']}"
+            )
+
         # results contain a list of matches
         # each match has multiple parts, we look at `@message` since this one
         # contains the report of invocation
@@ -1019,3 +1031,43 @@ class AWS(System):
         useful for CI/CD environments or when plain text output is preferred.
         """
         self.ecr_client.disable_rich_output = True
+
+    def _execution_role(self, code_package):
+        """Select the SQL-specific execution role, falling back to the normal Lambda role."""
+        options = self._function_options(code_package)
+        return (
+            options["Role"]
+            if "Role" in options
+            else self.config.resources.lambda_role(self.session)
+        )
+
+    def _function_options(self, code_package):
+        """Combine benchmark overrides with the SQL network, role and environment settings."""
+        options = self.config.resources.function_options(code_package.benchmark)
+        if getattr(code_package, "uses_sql", False):
+            sql_options = self.system_resources.get_sql_storage().function_options()
+            envs = {
+                **options.get("Environment", {}).get("Variables", {}),
+                **sql_options.get("Environment", {}).get("Variables", {}),
+            }
+            options = {**options, **sql_options, "Environment": {"Variables": envs}}
+        return options
+
+    def is_configuration_changed(self, cached_function: Function, benchmark: Benchmark) -> bool:
+        """Compare cached function settings with the current benchmark and SQL attachment."""
+        changed = super().is_configuration_changed(cached_function, benchmark)
+        options = self._function_options(benchmark)
+        if not options:
+            return changed
+        current = self.client.get_function_configuration(FunctionName=cached_function.name)
+        if "Role" in options and current.get("Role") != options["Role"]:
+            changed = True
+        for key in ("SubnetIds", "SecurityGroupIds"):
+            if "VpcConfig" in options and set(current.get("VpcConfig", {}).get(key, [])) != set(
+                options["VpcConfig"][key]
+            ):
+                changed = True
+        for key, value in options.get("Environment", {}).get("Variables", {}).items():
+            if current.get("Environment", {}).get("Variables", {}).get(key) != value:
+                changed = True
+        return changed

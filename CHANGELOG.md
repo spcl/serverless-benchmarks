@@ -2,6 +2,12 @@
 
 ### Features
 
+* SQL storage: self-hosted PostgreSQL, managed with `sebs storage start|stop|status|remove sql`, and the `sql` benchmark module. New benchmark `720.sql-postgresql`: TPC-H queries executed on PostgreSQL. Benchmarks using only NoSQL or SQL storage run on the local deployment without object storage.
+
+* New benchmark `710.sql-query`: TPC-H queries with DuckDB over Parquet files in object storage. Input generators can take parameters from the new `benchmark-inputs` section of the experiment config.
+
+* GCP: when `GCS_HMAC_KEY_ID` and `GCS_HMAC_SECRET` are set, SeBS passes them to functions that use storage, giving them S3-compatible access to Cloud Storage.
+
 * Cold start enforcement for the local deployment: SeBS replaces the function container, and the local function servers report the first invocation of a container as cold. Requires the updated local run images.
 
 * [RustFS](https://github.com/rustfs/rustfs) is the new default S3-compatible object storage for local and OpenWhisk deployments. Minio is deprecated and kept for reproducibility (`configs/storage-minio.json`). The self-hosted object storage implementation is now shared between backends.
@@ -12,7 +18,13 @@
 
 ### Bug Fixes
 
+* The storage cache marked benchmark input as uploaded regardless of the input size, so benchmarks that upload different data for each size skipped the upload for the second size. The cache now records the uploaded sizes.
+
+* AWS: wait for scheduled CloudWatch metrics queries and reject unsuccessful query completion before processing reports.
+
 * `sebs docker build --platform` for another architecture (e.g., x64 images on an ARM machine) failed with Docker's containerd image store, the default since Docker 29: "image ... does not provide the specified platform". Docker's build API runs the legacy builder, so SeBS now builds such images with BuildKit (`docker build --platform`).
+
+* AWS: synchronous invocations of functions running longer than 60 seconds were sent again after the boto3 read timeout, up to five times, and failed after about five minutes. Functions are now invoked with a client that waits for the maximum Lambda timeout and does not retry.
 
 * Local functions failed to start when their server needed more than 2.5 seconds, e.g., Node.js containers emulated with QEMU; SeBS now waits up to 30 seconds.
 
@@ -24,9 +36,13 @@
 
 * Change to input of 120.uploader benchmark to conform with new Wikipedia policies (#308)
 
+* Azure: loading resources without a resource group, e.g., a configuration with only `resources_id`, failed with `KeyError: 'resource_group'`.
+
 * Pull Minio images from the SeBS archive `spcleth/serverless-benchmarks:minio-reproducibility-archive-<release>`, as MinIO no longer publishes images on Docker Hub or quay.io.
 
 * Fix restoring the cached configuration of self-hosted storage (Minio, ScyllaDB), and make the OpenWhisk `shutdownStorage` option work again.
+
+* `sebs storage start all` failed with `KeyError` when the configuration had only one of object and NoSQL storage, leaving a running container behind. It now starts every configured storage, and reports a missing section before starting containers.
 
 * OpenWhisk: store the Docker image of newly created actions in the function cache, and download provider metrics of invocations through the library trigger, which did not record the activation ID.
 

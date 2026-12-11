@@ -78,7 +78,7 @@ def main(req: func.HttpRequest, context: func.Context) -> func.HttpResponse:
             'is_cold': is_cold,
             'is_cold_worker': is_cold_worker,
             'container_id': container_id,
-            'environ_container_id': os.environ['CONTAINER_NAME'],
+            'environ_container_id': os.environ.get('CONTAINER_NAME', ''),
             'request_id': context.invocation_id
         }),
         mimetype="application/json"

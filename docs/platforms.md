@@ -206,6 +206,27 @@ or in the JSON input configuration:
 * Each function has a separate storage account allocated, following [Azure guidelines](https://docs.microsoft.com/en-us/azure/azure-functions/functions-best-practices#scalability-best-practices).
 * All benchmark data is stored in the same storage account.
 
+### Hosting Plans (Consumption & Flex Consumption)
+
+By default, SeBS deploys Azure Functions on the legacy Linux Consumption plan (`"plan": "consumption"`). To deploy on the [Azure Functions Flex Consumption plan](https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan) (which supports selectable `512` / `2048` / `4096` MB instance memory tiers and per-instance HTTP concurrency), set `"plan": "flex-consumption"`:
+
+```json
+"deployment": {
+  "name": "azure",
+  "azure": {
+    "region": "swedencentral",
+    "plan": "flex-consumption",
+    "flex-consumption": {
+      "maximum-instance-count": 40,
+      "always-ready-instances": 0,
+      "per-instance-concurrency": 1
+    }
+  }
+}
+```
+
+When using `flex-consumption`, benchmark memory sizes (`512`, `2048`, `4096` MB) are applied via `az functionapp scale config set --instance-memory`, and unsupported sizes (such as default `128` MB) snap upward to the nearest supported tier with a warning.
+
 ## Google Cloud Functions
 
 The Google Cloud Free Tier gives free access to certain cloud resources. It has two parts:

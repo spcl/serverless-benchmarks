@@ -317,6 +317,9 @@ class Local(System):
             storage_envs = self.config.resources.storage_config.envs(external=False)
             environment = {**storage_envs, **environment}
 
+        if code_package.uses_sql:
+            environment.update(self.system_resources.get_sql_storage().envs(external=False))
+
         if code_package.uses_nosql:
             nosql_storage = self.system_resources.get_nosql_storage()
             environment = {**environment, **nosql_storage.envs(external=False)}
@@ -562,6 +565,21 @@ class Local(System):
         """
         pass
 
+    def is_configuration_changed(self, cached_function: Function, benchmark: Benchmark) -> bool:
+        """Check the configuration, including the SQL settings of the container."""
+        changed = super().is_configuration_changed(cached_function, benchmark)
+        if benchmark.uses_sql:
+            expected = self.system_resources.get_sql_storage().envs(external=False)
+            container = cast(LocalFunction, cached_function).container
+            container.reload()
+            current = dict(
+                value.split("=", 1)
+                for value in container.attrs.get("Config", {}).get("Env", [])
+                if "=" in value
+            )
+            changed = changed or any(current.get(key) != value for key, value in expected.items())
+        return changed
+
     def can_reuse_cached_function(
         self, cached_function: Function, benchmark: Benchmark
     ) -> Optional[str]:
@@ -597,6 +615,11 @@ class Local(System):
         Raises:
             RuntimeError: Always raised as configuration updates are not supported
         """
+        if code_package.uses_sql:
+            self.update_function(
+                function, code_package, code_package.system_variant, code_package.container_uri
+            )
+            return
         self.logging.error("Updating function configuration of local deployment is not supported")
         raise RuntimeError("Updating function configuration of local deployment is not supported")
 

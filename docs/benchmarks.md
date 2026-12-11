@@ -14,6 +14,8 @@
 | Scientific      | 502.graph-mst    | Python    | x64, arm64 | Minimum spanning tree (MST)  implementation with igraph. |
 | Scientific      | 503.graph-bfs    | Python, C++ | x64, arm64 | Breadth-first search (BFS) implementation with igraph. |
 | Scientific      | 504.dna-visualisation    | Python   | x64, arm64 | Creates a visualization data for DNA sequence. |
+| Analytics      | 720.sql-postgresql | Python | x64, arm64 | One SQL query per function, executed on external PostgreSQL. |
+| Analytics      | 710.sql-query    | Python   | x64, arm64 | TPC-H queries with DuckDB over Parquet files in object storage. |
 
 For more details on benchmark selection and their characterization, please refer to [our papers](../README.md#publications). Detailed information about each benchmark can be found in its respective README.md file.
 
@@ -88,3 +90,17 @@ Creates a visualization data for DNA sequence. [Details →](../benchmarks/500.s
 ## Applications
 
 **(WiP)** Coming soon!
+
+## Analytics
+
+### 710.sql-query - SQL Query
+
+Run TPC-H queries with DuckDB over Parquet files in object storage. [Details →](../benchmarks/700.analytics/710.sql-query/README.md)
+
+See the [setup guide](sql-serverless.md) for running it on each platform.
+
+### 720.sql-postgresql - External PostgreSQL
+
+One approved analytical SQL query per function invocation, executed on a separate
+PostgreSQL service. Uses native SeBS SQL storage lifecycle, input preparation,
+function packaging, validation and metrics. [Details →](../benchmarks/700.analytics/720.sql-postgresql/README.md)

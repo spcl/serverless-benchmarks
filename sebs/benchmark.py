@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import glob
 import hashlib
+import inspect
 import json
 import subprocess
 import os
+from pathlib import Path
 import shutil
 import textwrap
 from abc import abstractmethod
@@ -512,6 +514,11 @@ class Benchmark(LoggingBase):
         return self._uses_nosql
 
     @property
+    def uses_sql(self) -> bool:
+        """Whether input preparation attached a SQL storage backend."""
+        return getattr(self, "_uses_sql", False)
+
+    @property
     def architecture(self) -> str:
         """
         Get the CPU architecture of the deployment target.
@@ -660,6 +667,7 @@ class Benchmark(LoggingBase):
         self._input_processed: bool = False
         self._uses_storage: bool = False
         self._uses_nosql: bool = False
+        self._uses_sql: bool = False
 
     @staticmethod
     def hash_directory(
@@ -730,6 +738,14 @@ class Benchmark(LoggingBase):
                 else:
                     with open(f, "rb") as opened_file:
                         hash_sum.update(opened_file.read())
+        benchmark_config = Path(directory).parent / "config.json"
+        if language == Language.PYTHON and benchmark_config.exists():
+            with open(benchmark_config) as config_file:
+                needs_sql = "sql" in json.load(config_file).get("modules", [])
+            if needs_sql:
+                shared = get_resource_path("benchmarks", "wrappers", "common", "python", "sql.py")
+                with open(shared, "rb") as source:
+                    hash_sum.update(source.read())
         return hash_sum.hexdigest()
 
     def serialize(self) -> dict:
@@ -917,6 +933,13 @@ class Benchmark(LoggingBase):
             else:
                 if not os.path.exists(destination):
                     shutil.copy2(file, destination)
+
+        if (
+            self.language == Language.PYTHON
+            and BenchmarkModule.SQL in self.benchmark_config.modules
+        ):
+            shared = get_resource_path("benchmarks", "wrappers", "common", "python", "sql.py")
+            shutil.copy2(shared, os.path.join(output_dir, "sql.py"))
 
     def add_deployment_package_python(self, output_dir: str) -> None:
         """Add Python deployment packages to requirements file.
@@ -1608,10 +1631,40 @@ class Benchmark(LoggingBase):
         Returns:
             Dict[str, str]: Input configuration for the benchmark function
         """
+        parameters = self._experiment_config.benchmark_input(self.benchmark)
+        input_kwargs: Dict[str, Any] = {}
+        if parameters:
+            generator = self._benchmark_input_module.generate_input
+            if "parameters" not in inspect.signature(generator).parameters:
+                raise ValueError(
+                    f"Benchmark {self.benchmark} does not support benchmark-inputs parameters"
+                )
+            input_kwargs["parameters"] = parameters
+
+        if hasattr(self._benchmark_input_module, "allocate_sql"):
+            generator = self._benchmark_input_module.generate_input
+            if not {"sql_storage", "replace_existing"} <= set(
+                inspect.signature(generator).parameters
+            ):
+                raise ValueError(
+                    "SQL benchmark input generator must accept sql_storage and replace_existing"
+                )
+            if BenchmarkModule.SQL not in self.benchmark_config.modules:
+                raise ValueError("allocate_sql requires the sql benchmark module")
+            input_kwargs["sql_storage"] = system_resources.get_sql_storage()
+            input_kwargs["sql_storage"].allocate_benchmark(
+                self.benchmark, self._benchmark_input_module.allocate_sql()
+            )
+            input_kwargs["replace_existing"] = replace_existing
+            self._uses_sql = True
+
         if hasattr(self._benchmark_input_module, "buckets_count"):
             buckets = self._benchmark_input_module.buckets_count()
             storage = system_resources.get_storage(replace_existing)
-            input, output = storage.benchmark_data(self.benchmark, buckets)
+            input_id = size
+            if hasattr(self._benchmark_input_module, "input_id"):
+                input_id = self._benchmark_input_module.input_id(size)
+            input, output = storage.benchmark_data(self.benchmark, buckets, input_id)
 
             self._uses_storage = len(input) > 0 or len(output) > 0
 
@@ -1656,6 +1709,7 @@ class Benchmark(LoggingBase):
             output,
             storage_func,
             nosql_func,
+            **input_kwargs,
         )
 
         # Cache only once we data is in the cloud.
@@ -1668,6 +1722,7 @@ class Benchmark(LoggingBase):
                         "input": storage.input_prefixes,
                         "output": storage.output_prefixes,
                         "input_uploaded": True,
+                        "uploaded_inputs": sorted({*storage.uploaded_inputs, input_id}),
                     }
                 },
             )
@@ -1832,6 +1887,11 @@ class BenchmarkModuleInterface:
         pass
 
     @staticmethod
+    def allocate_sql() -> Dict[str, List[str]]:
+        """Optional SQL input hook: table names mapped to primary-key columns."""
+        raise NotImplementedError()
+
+    @staticmethod
     @abstractmethod
     def allocate_nosql() -> Dict[str, Dict[str, str]]:
         """Define NoSQL table requirements for the benchmark.
@@ -1859,6 +1919,7 @@ class BenchmarkModuleInterface:
         nosql_func: Optional[
             Callable[[str, str, dict, Tuple[str, str], Optional[Tuple[str, str]]], None]
         ],
+        parameters: Optional[dict] = None,
     ) -> Dict[str, str]:
         """Generate benchmark input data and configuration.
 

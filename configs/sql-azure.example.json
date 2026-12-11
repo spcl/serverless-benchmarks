@@ -1,0 +1,50 @@
+{
+  "experiments": {
+    "deployment": "azure",
+    "update_code": false,
+    "update_storage": false,
+    "download_results": false,
+    "architecture": "x64",
+    "system_variant": "package",
+    "runtime": {
+      "language": "python",
+      "version": "3.12"
+    },
+    "type": "perf-cost",
+    "perf-cost": {
+      "benchmark": "710.sql-query",
+      "experiments": [
+        "warm"
+      ],
+      "input-size": "small",
+      "repetitions": 3,
+      "concurrent-invocations": 1,
+      "memory-sizes": [
+        4096
+      ]
+    },
+    "benchmark-inputs": {
+      "710.sql-query": {
+        "queries": [
+          "q6"
+        ],
+        "access_mode": "azure"
+      }
+    }
+  },
+  "deployment": {
+    "name": "azure",
+    "azure": {
+      "region": "swedencentral",
+      "credentials": {
+        "subscription_id": "REPLACE-WITH-SUBSCRIPTION-UUID"
+      },
+      "plan": "flex-consumption",
+      "flex-consumption": {
+        "maximum-instance-count": 40,
+        "always-ready-instances": 0,
+        "per-instance-concurrency": 1
+      }
+    }
+  }
+}

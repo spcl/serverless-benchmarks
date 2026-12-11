@@ -311,11 +311,13 @@ class SeBS(LoggingBase):
             NetworkPingPong,
             InvocationOverhead,
             EvictionModel,
+            SqlWorkload,
         )
 
         # Map of supported experiment types to their implementations
         implementations: Dict[str, Type[Experiment]] = {
             "perf-cost": PerfCost,
+            "sql-workload": SqlWorkload,
             "network-ping-pong": NetworkPingPong,
             "invocation-overhead": InvocationOverhead,
             "eviction-model": EvictionModel,
@@ -462,6 +464,24 @@ class SeBS(LoggingBase):
         impl = _storage_implementations.get(storage_type)
         assert impl, f"NoSQL configuration for type {storage_type} not supported"
         return impl
+
+    @staticmethod
+    def get_sql_implementation(storage_type):
+        """Get the SQL storage class for a storage type."""
+        from sebs.storage.postgresql import PostgreSQL
+
+        if storage_type != types.SQLStorage.POSTGRESQL:
+            raise ValueError("Unsupported SQL storage type: " + str(storage_type))
+        return PostgreSQL
+
+    @staticmethod
+    def get_sql_config_implementation(storage_type):
+        """Get the SQL storage configuration class for a storage type."""
+        from sebs.storage.sql_config import PostgreSQLConfig
+
+        if storage_type != types.SQLStorage.POSTGRESQL:
+            raise ValueError("Unsupported SQL storage type: " + str(storage_type))
+        return PostgreSQLConfig
 
     def shutdown(self):
         """Shutdown the SeBS client and release resources.

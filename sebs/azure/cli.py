@@ -128,16 +128,21 @@ class AzureCLI(LoggingBase):
         Raises:
             RuntimeError: If command execution fails.
         """
-        exit_code, out = self.docker_instance.exec_run(cmd, user="docker_user")
-        # exec_run without stream=True always returns bytes
-        assert isinstance(out, bytes)
+        exit_code, output = self.docker_instance.exec_run(cmd, user="docker_user", demux=True)
+        # exec_run with demux=True and stream=False always returns (stdout, stderr)
+        # We want to separate stdout and stderr here since the callers of this function frequently
+        # pass the output directly into json.loads(...), and even with exit_code == 0, WARNINGS
+        # can still be printed and would mess up the parsing.
+        assert isinstance(output, tuple)
+        stdout, stderr = output
+        stdout_bytes: bytes = stdout or b""
+        stderr_bytes: bytes = stderr or b""
         if exit_code != 0:
+            combined = (stdout_bytes + stderr_bytes).decode("utf-8", errors="replace")
             raise RuntimeError(
-                "Command {} failed at Azure CLI docker!\n Output {}".format(
-                    cmd, out.decode("utf-8")
-                )
+                "Command {} failed at Azure CLI docker!\n Output {}".format(cmd, combined)
             )
-        return out
+        return stdout_bytes
 
     def login(self, appId: str, tenant: str, password: str) -> bytes:
         """Login to Azure using service principal credentials.
