@@ -23,9 +23,9 @@ SIZES = {
 # e.g. SEBS_SQL_SCALE_FACTOR=30, uses the file layout of large
 SCALE_FACTOR_OVERRIDE = "SEBS_SQL_SCALE_FACTOR"
 
-# official answers are rounded
+# answers may be rounded; the absolute tolerance covers rounding to two decimals
 TOLERANCE = 1e-6
-ABSOLUTE_TOLERANCE = 0.01
+ABSOLUTE_TOLERANCE = 0.005
 
 
 def buckets_count():
