@@ -124,6 +124,10 @@ single-query function invocation and a workload replay use the same benchmark.
 
 ## sql-parallel: one logical query across function workers
 
+This experiment deploys the separate `730.sql-parallel` benchmark. It leaves
+`710.sql-query` unchanged and runs its single-query control and distributed stages
+from the same 730 worker package.
+
 Copy `configs/sql-parallel-PROVIDER.example.json`. Configure query IDs Q1/Q6/Q12,
 input size, repetitions, worker limits and the shared per-invocation thread/memory
 budget. Counts 1/2/4/8/16/32 are supported (validation allows up to 64). The actual

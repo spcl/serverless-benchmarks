@@ -15,6 +15,7 @@
 | Scientific      | 503.graph-bfs    | Python, C++ | x64, arm64 | Breadth-first search (BFS) implementation with igraph. |
 | Scientific      | 504.dna-visualisation    | Python   | x64, arm64 | Creates a visualization data for DNA sequence. |
 | Analytics      | 710.sql-query    | Python   | x64, arm64 | TPC-H queries with DuckDB over Parquet files in object storage. |
+| Analytics      | 730.sql-parallel | Python | x64, arm64 | Distributed DuckDB query workers coordinated by the native sql-parallel experiment. |
 
 For more details on benchmark selection and their characterization, please refer to [our papers](../README.md#publications). Detailed information about each benchmark can be found in its respective README.md file.
 
@@ -97,3 +98,7 @@ Creates a visualization data for DNA sequence. [Details →](../benchmarks/500.s
 Run TPC-H queries with DuckDB over Parquet files in object storage. [Details →](../benchmarks/700.analytics/710.sql-query/README.md)
 
 See the [native SQL setup guide](sql-serverless.md) for the combined SQL integration.
+
+### 730.sql-parallel - Distributed DuckDB workers
+
+Fixed Q1/Q6/Q12 stage plans, with native SeBS coordination and a full-query control. [Details →](../benchmarks/700.analytics/730.sql-parallel/README.md)

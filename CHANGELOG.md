@@ -2,6 +2,8 @@
 
 ### Features
 
+* New benchmark `730.sql-parallel` and native experiment `sql-parallel`: distributed DuckDB Q1/Q6/Q12 stage plans compared with a complete-query control. The standalone `710.sql-query` benchmark remains independent.
+
 * New benchmark `710.sql-query`: TPC-H queries with DuckDB over Parquet files in object storage. Input generators can take parameters from the new `benchmark-inputs` section of the experiment config.
 
 * GCP: when `GCS_HMAC_KEY_ID` and `GCS_HMAC_SECRET` are set, SeBS passes them to functions that use storage, giving them S3-compatible access to Cloud Storage.
