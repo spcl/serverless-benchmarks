@@ -188,7 +188,7 @@ def main():
 
         # The GCP bootstrap installs its metadata-authenticated transport here.
         sys.path.insert(0, str(args.admin.parent))
-        import gcs
+        import gcs  # type: ignore[import-not-found]
 
         def fetch(item, target):
             """Download one input fragment using the VM's managed identity."""
