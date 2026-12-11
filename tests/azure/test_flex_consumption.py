@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import unittest
+import uuid
 from typing import TYPE_CHECKING, cast
 
 import sebs
@@ -53,12 +54,27 @@ class AzureFlexConsumption(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp_dir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp_dir.cleanup)
         cls.client = sebs.SeBS(cls.tmp_dir.name, cls.tmp_dir.name)
 
-        cls.deployment_client = cast(
-            "sebs.azure.Azure", cls.client.get_deployment(cls.BASE_CONFIG)
+        cls.deployment_client = cast("sebs.azure.Azure", cls.client.get_deployment(cls.BASE_CONFIG))
+        cls.addClassCleanup(cls.deployment_client.shutdown)
+
+        # Pin a fresh ID: prefix matching must never attach this test to another run.
+        resources = cls.deployment_client.config.resources
+        resources.resources_id = f"{cls.RESOURCE_PREFIX}-{uuid.uuid4().hex[:8]}"
+        group = f"sebs_resource_group_{resources.resources_id}"
+        cli = cls.deployment_client.cli_instance
+        exists = json.loads(
+            cli.execute(f"az group exists --name {group} --only-show-errors").decode("utf-8")
         )
-        cls.deployment_client.initialize(resource_prefix=cls.RESOURCE_PREFIX)
+        if exists is not False:
+            raise RuntimeError(f"Refusing to use an existing or unverified test group: {group}")
+        if resources.resource_group(cli) != group:
+            raise RuntimeError("Test resource group differs from the requested fresh group")
+        # Register only this newly created group, including when later setup fails.
+        cls.addClassCleanup(resources.delete_resource_group, cli, group, wait=False)
+        cls.deployment_client.initialize()
         cls.experiment_config = cls.client.get_experiment_config(cls.BASE_CONFIG["experiments"])
         cls.benchmark = cls.client.get_benchmark(
             cls.BENCHMARK_NAME, cls.deployment_client, cls.experiment_config
@@ -66,20 +82,6 @@ class AzureFlexConsumption(unittest.TestCase):
         cls.bench_input = cls.benchmark.prepare_input(
             system_resources=cls.deployment_client.system_resources, size="test"
         )
-
-    @classmethod
-    def tearDownClass(cls):
-        if hasattr(cls, "deployment_client"):
-            try:
-                rg = cls.deployment_client.config.resources.resource_group(
-                    cls.deployment_client.cli_instance
-                )
-                cls.deployment_client.config.resources.delete_resource_group(
-                    cls.deployment_client.cli_instance, rg, wait=False
-                )
-            finally:
-                cls.deployment_client.shutdown()
-        cls.tmp_dir.cleanup()
 
     def _get_function(self, suffix: str) -> sebs.azure.AzureFunction:
         """Create/get a function with the given suffix appended to the default name."""
