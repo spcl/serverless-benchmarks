@@ -8,6 +8,7 @@ import re
 import resource
 import shutil
 import tempfile
+import time
 
 import duckdb
 
@@ -42,7 +43,8 @@ def validate_event(event):
 
 
 def elapsed_us(begin):
-    return (datetime.datetime.now() - begin) / datetime.timedelta(microseconds=1)
+    # monotonic clock, so that adjustments of the system clock do not affect durations
+    return (time.perf_counter() - begin) * 1e6
 
 
 def memory_limit_mb():
@@ -174,7 +176,7 @@ def run_statement(con, workdir, run):
     con.execute("SET enable_profiling='json'")
     con.execute("SET profiling_output='{}'".format(profile))
 
-    begin = datetime.datetime.now()
+    begin = time.perf_counter()
     result = run()
     query_time = elapsed_us(begin)
 
@@ -199,11 +201,11 @@ def run_statement(con, workdir, run):
 def run_sql(bucket, tables, access_mode, execute):
     workdir = tempfile.mkdtemp()
     try:
-        begin = datetime.datetime.now()
+        begin = time.perf_counter()
         con = connect(workdir, access_mode)
         connect_time = elapsed_us(begin)
 
-        begin = datetime.datetime.now()
+        begin = time.perf_counter()
         create_views(con, bucket, tables, access_mode, workdir)
         setup_time = elapsed_us(begin)
 
