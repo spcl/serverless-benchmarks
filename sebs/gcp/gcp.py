@@ -2032,6 +2032,13 @@ class CloudFunctionGen2Strategy(DeploymentStrategy):
             .wait(name=op_name)  # type: ignore[call-arg]
         )
         wait_res = self._execute_with_retry(self.logging, wait_req)
+        begin = time.time()
+        while not wait_res.get("done"):
+            if time.time() - begin > 300:
+                raise RuntimeError(f"Timeout waiting for Cloud Run operation {op_name}")
+            time.sleep(3)
+            poll_req = self.run_client.projects().locations().operations().get(name=op_name)
+            wait_res = self._execute_with_retry(self.logging, poll_req)
         if "error" in wait_res:
             raise RuntimeError(
                 f"Cloud Run resource flag update failed for {func_name}: {wait_res['error']}"
