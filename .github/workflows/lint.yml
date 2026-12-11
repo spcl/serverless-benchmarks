@@ -34,7 +34,7 @@ jobs:
         run: sudo apt update && sudo apt install -y libcurl4-openssl-dev
 
       - name: Install SeBS with dev dependencies
-        run: uv sync --python ${{ matrix.python-version }} --extra dev
+        run: uv sync --python ${{ matrix.python-version }} --extra dev --extra sql
 
       - name: Python code formatting with black
         run: uv run black sebs --check --config .black.toml

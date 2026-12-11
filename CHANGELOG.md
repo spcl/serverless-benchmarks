@@ -2,6 +2,8 @@
 
 ### Features
 
+* SQL storage: self-hosted PostgreSQL, managed with `sebs storage start|stop|status|remove sql`, and the `sql` benchmark module. New benchmark `720.sql-postgresql`: TPC-H queries executed on PostgreSQL. Benchmarks using only NoSQL or SQL storage run on the local deployment without object storage.
+
 * New benchmark `710.sql-query`: TPC-H queries with DuckDB over Parquet files in object storage. Input generators can take parameters from the new `benchmark-inputs` section of the experiment config.
 
 * GCP: when `GCS_HMAC_KEY_ID` and `GCS_HMAC_SECRET` are set, SeBS passes them to functions that use storage, giving them S3-compatible access to Cloud Storage.

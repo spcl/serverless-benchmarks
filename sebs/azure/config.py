@@ -117,12 +117,12 @@ class AzureCredentials(Credentials):
         if self._subscription_id is not None and subscription_id != self._subscription_id:
             self.logging.error(
                 f"The subscription id {subscription_id} from provided "
-                f"credentials is different from the subscription id "
+                "credentials is different from the subscription id "
                 f"{self._subscription_id} found in the cache! "
                 "Please change your cache directory or create a new one!"
             )
             raise RuntimeError(
-                f"Azure login credentials do not match the subscription "
+                "Azure login credentials do not match the subscription "
                 f"{self._subscription_id} in cache!"
             )
 
@@ -192,6 +192,11 @@ class AzureCredentials(Credentials):
                 "up environmental variables AZURE_SECRET_APPLICATION_ID and "
                 "AZURE_SECRET_TENANT and AZURE_SECRET_PASSWORD"
             )
+        requested_subscription = config.get("credentials", {}).get(
+            "subscription_id"
+        ) or os.environ.get("AZURE_SUBSCRIPTION_ID")
+        if requested_subscription:
+            ret.subscription_id = requested_subscription
         ret.logging_handlers = handlers
 
         return ret
@@ -662,8 +667,7 @@ class AzureResources(Resources):
         self.logging.info("Starting allocation of storage account {}.".format(account_name))
         cli_instance.execute(
             (
-                "az storage account create --name {0} --location {1} "
-                "--resource-group {2} --sku {3}"
+                "az storage account create --name {0} --location {1} --resource-group {2} --sku {3}"
             ).format(
                 account_name,
                 self._region,
@@ -767,7 +771,6 @@ class AzureResources(Resources):
         return ret
 
 
-# https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan#instance-sizes
 FLEX_INSTANCE_MEMORY_SIZES: Tuple[int, ...] = (512, 2048, 4096)
 
 
@@ -801,26 +804,24 @@ class FlexConsumptionConfig:
         Args:
             maximum_instance_count: Maximum scale-out instance count (40-1000)
             always_ready_instances: Always-ready HTTP instance count (>= 0)
-            per_instance_concurrency: Optional per-instance HTTP concurrency (>= 1).
-                Default depends on runtime and instance size; see
-                https://learn.microsoft.com/en-us/azure/azure-functions/functions-concurrency#http-trigger-concurrency
+            per_instance_concurrency: Optional per-instance HTTP concurrency (>= 1)
 
         Raises:
             ValueError: If any parameter is outside Azure Flex Consumption limits.
         """
         if not 40 <= maximum_instance_count <= 1000:
             raise ValueError(
-                f"Flex Consumption maximum_instance_count must be between 40 and 1000, "
+                "Flex Consumption maximum_instance_count must be between 40 and 1000, "
                 f"got {maximum_instance_count}"
             )
         if always_ready_instances < 0:
             raise ValueError(
-                f"Flex Consumption always_ready_instances must be >= 0, "
+                "Flex Consumption always_ready_instances must be >= 0, "
                 f"got {always_ready_instances}"
             )
         if per_instance_concurrency is not None and per_instance_concurrency < 1:
             raise ValueError(
-                f"Flex Consumption per_instance_concurrency must be >= 1, "
+                "Flex Consumption per_instance_concurrency must be >= 1, "
                 f"got {per_instance_concurrency}"
             )
         self.maximum_instance_count = maximum_instance_count

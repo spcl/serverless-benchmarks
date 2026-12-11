@@ -352,6 +352,10 @@ class OpenWhisk(System):
                 storage_envs["MINIO_ADDRESS"],
             ]
 
+        if code_package.uses_sql:
+            for key, value in self.system_resources.get_sql_storage().envs().items():
+                envs.extend(["-p", key, value])
+
         if code_package.uses_nosql:
             nosql_storage = self.system_resources.get_nosql_storage()
             for key, value in nosql_storage.envs().items():

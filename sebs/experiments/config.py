@@ -256,11 +256,14 @@ class Config:
             PerfCost,
             InvocationOverhead,
             EvictionModel,
+            SqlWorkload,
         )
 
         # Load experiment-specific settings if present
-        for exp in [NetworkPingPong, PerfCost, InvocationOverhead, EvictionModel]:
+        for exp in [NetworkPingPong, PerfCost, InvocationOverhead, EvictionModel, SqlWorkload]:
             if exp.name() in config:
                 cfg._experiment_configs[exp.name()] = config[exp.name()]
+            elif exp.name() == "sql-workload" and exp.name() in config.get("experiments", {}):
+                cfg._experiment_configs[exp.name()] = config["experiments"][exp.name()]
 
         return cfg

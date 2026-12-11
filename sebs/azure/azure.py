@@ -273,7 +273,7 @@ class Azure(System):
 
         # move all files to 'handler' except package config
         for f in os.listdir(directory):
-            if f not in package_config:
+            if f not in package_config and f != "handler":
                 source_file = os.path.join(directory, f)
                 shutil.move(source_file, handler_dir)
 
@@ -454,46 +454,6 @@ class Azure(System):
                 f"clamping requested {requested_mb} MB to {max_tier} MB."
             )
         return max_tier
-
-    def is_configuration_changed(self, cached_function: Function, benchmark: Benchmark) -> bool:
-        """Check whether a cached Azure function's configuration needs updating.
-
-        On Flex Consumption plans, compares the cached instance memory against
-        the resolved Flex tier (512, 2048, or 4096 MB) so snapped benchmark
-        sizes (e.g. 128 MB -> 512 MB) do not trigger redundant updates.
-
-        Args:
-            cached_function: Existing cached function instance
-            benchmark: Benchmark with requested configuration
-
-        Returns:
-            True if configuration has changed, False otherwise.
-        """
-        if not self.config.is_flex_consumption:
-            return super().is_configuration_changed(cached_function, benchmark)
-
-        changed = False
-        new_memory = self._resolve_flex_memory(benchmark.benchmark_config.memory, warn=False)
-        if new_memory != cached_function.config.memory:
-            self.logging.info(
-                f"Updating function configuration due to changed attribute memory: "
-                f"cached function has value {cached_function.config.memory} "
-                f"whereas {new_memory} has been requested."
-            )
-            cached_function.config.memory = new_memory
-            changed = True
-
-        new_timeout = benchmark.benchmark_config.timeout
-        if new_timeout != cached_function.config.timeout:
-            self.logging.info(
-                f"Updating function configuration due to changed attribute timeout: "
-                f"cached function has value {cached_function.config.timeout} "
-                f"whereas {new_timeout} has been requested."
-            )
-            cached_function.config.timeout = new_timeout
-            changed = True
-
-        return changed
 
     def _apply_flex_scale_config(
         self, function: Function, code_package: Benchmark, memory_mb: int
@@ -678,6 +638,10 @@ class Azure(System):
         Raises:
             NotImplementedError: If container deployment is requested.
         """
+        if self._sql_backend(code_package) is not None:
+            from sebs.azure.sql_deployment import update
+
+            return update(self, function, code_package)
 
         if system_variant.is_container:
             raise NotImplementedError("Container deployment is not supported in Azure")
@@ -728,7 +692,13 @@ class Azure(System):
         Raises:
             RuntimeError: If environment variable operations fail.
         """
+        if self._sql_backend(code_package) is not None:
+            from sebs.azure.sql_deployment import update_envs
+
+            return update_envs(self, function, code_package, env_variables)
         envs = env_variables.copy()
+        if code_package.uses_sql:
+            envs.update(self.system_resources.get_sql_storage().envs())
         if code_package.uses_nosql:
 
             nosql_storage = cast(CosmosDB, self._system_resources.get_nosql_storage())
@@ -828,6 +798,10 @@ class Azure(System):
             function: Function instance to configure
             code_package: Benchmark code package with requirements
         """
+        if self._sql_backend(code_package) is not None:
+            from sebs.azure.sql_deployment import update_configuration
+
+            return update_configuration(self, function, code_package)
         if self.config.is_flex_consumption:
             resolved_memory = self._resolve_flex_memory(code_package.benchmark_config.memory)
             self._apply_flex_scale_config(function, code_package, resolved_memory)
@@ -852,6 +826,10 @@ class Azure(System):
             Each function has its own storage account.
         """
         function_obj = cast(AzureFunction, self.function_type().deserialize(function))
+        if getattr(function_obj, "sql_resources", None):
+            from sebs.azure.sql_deployment import delete
+
+            return delete(self, function_obj)
 
         try:
             self.cli_instance.execute(
@@ -945,6 +923,10 @@ class Azure(System):
             NotImplementedError: If container deployment is requested.
             RuntimeError: If function creation fails.
         """
+        if self._sql_backend(code_package) is not None:
+            from sebs.azure.sql_deployment import create
+
+            return create(self, code_package, func_name)
 
         if system_variant.is_container:
             raise NotImplementedError("Container deployment is not supported in Azure")
@@ -1112,10 +1094,10 @@ class Azure(System):
         resource_group = self.config.resources.resource_group(self.cli_instance)
         # Avoid warnings in the next step
         self.cli_instance.execute(
-            "az feature register --name AIWorkspacePreview " "--namespace microsoft.insights"
+            "az feature register --name AIWorkspacePreview --namespace microsoft.insights"
         )
         app_id_query = self.cli_instance.execute(
-            ("az monitor app-insights component show " "--app {} --resource-group {}").format(
+            ("az monitor app-insights component show --app {} --resource-group {}").format(
                 function_name, resource_group
             )
         ).decode("utf-8")
@@ -1225,3 +1207,50 @@ class Azure(System):
             NotImplementedError: Trigger creation is not supported.
         """
         raise NotImplementedError()
+
+    def _sql_backend(self, code_package):
+        """Select the native Azure SQL provider without altering other benchmarks."""
+        if code_package.uses_sql is not True:
+            return None
+        storage = self.system_resources.get_sql_storage()
+        return storage.backend if storage.config.provider == "azure" else None
+
+    def is_configuration_changed(self, cached_function: Function, benchmark: Benchmark) -> bool:
+        """Check whether a cached Azure function's configuration needs updating.
+
+        On Flex Consumption plans, compares the cached instance memory against
+        the resolved Flex tier (512, 2048, or 4096 MB) so snapped benchmark
+        sizes (e.g. 128 MB -> 512 MB) do not trigger redundant updates.
+
+        Args:
+            cached_function: Existing cached function instance
+            benchmark: Benchmark with requested configuration
+
+        Returns:
+            True if configuration has changed, False otherwise.
+        """
+        if not self.config.is_flex_consumption:
+            return super().is_configuration_changed(cached_function, benchmark)
+
+        changed = False
+        new_memory = self._resolve_flex_memory(benchmark.benchmark_config.memory, warn=False)
+        if new_memory != cached_function.config.memory:
+            self.logging.info(
+                f"Updating function configuration due to changed attribute memory: "
+                f"cached function has value {cached_function.config.memory} "
+                f"whereas {new_memory} has been requested."
+            )
+            cached_function.config.memory = new_memory
+            changed = True
+
+        new_timeout = benchmark.benchmark_config.timeout
+        if new_timeout != cached_function.config.timeout:
+            self.logging.info(
+                f"Updating function configuration due to changed attribute timeout: "
+                f"cached function has value {cached_function.config.timeout} "
+                f"whereas {new_timeout} has been requested."
+            )
+            cached_function.config.timeout = new_timeout
+            changed = True
+
+        return changed

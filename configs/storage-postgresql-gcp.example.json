@@ -1,0 +1,17 @@
+{
+  "sql": {
+    "type": "postgresql",
+    "postgresql": {
+      "provider": "gcp",
+      "state_dir": "results/postgresql-gcp-storage",
+      "project": "REPLACE-project-id",
+      "region": "europe-west1",
+      "zone": "europe-west1-b",
+      "network": "default",
+      "subnetwork": "default",
+      "machine_type": "e2-standard-2",
+      "cpus": 2,
+      "memory_mb": 6144
+    }
+  }
+}
