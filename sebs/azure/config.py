@@ -989,6 +989,15 @@ class AzureConfig(Config):
         # Load cached values
         if cached_config:
             config_obj.logging.info("Using cached config for Azure")
+            requested_plan = config.get("plan")
+            cached_plan = cached_config.get("plan", AzurePlan.CONSUMPTION.value)
+            if requested_plan is not None and requested_plan != cached_plan:
+                raise ValueError(
+                    "The requested Azure hosting plan differs from the cached deployment "
+                    "(legacy caches without a plan use Consumption). Use a separate cache "
+                    "for the new plan; existing Function Apps cannot be migrated by changing "
+                    "the SeBS configuration."
+                )
             AzureConfig.initialize(config_obj, cached_config)
             if config_obj.is_flex_consumption:
                 requested_flex = config.get("flex-consumption", config.get("flex_consumption"))

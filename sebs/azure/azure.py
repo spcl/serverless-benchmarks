@@ -490,7 +490,24 @@ class Azure(System):
                 f"cached function has value {cached_function.config.timeout} "
                 f"whereas {new_timeout} has been requested."
             )
-            cached_function.config.timeout = new_timeout
+            changed = True
+
+        resource_group = self.config.resources.resource_group(self.cli_instance)
+        settings = json.loads(
+            self.cli_instance.execute(
+                f"az functionapp config appsettings list --resource-group {resource_group} "
+                f"--name {cached_function.name}"
+            ).decode("utf-8")
+        )
+        applied_timeout = next(
+            (
+                item["value"]
+                for item in settings
+                if item["name"] == "AzureFunctionsJobHost__functionTimeout"
+            ),
+            None,
+        )
+        if applied_timeout != str(datetime.timedelta(seconds=new_timeout)):
             changed = True
 
         flex = self.config.flex_consumption
@@ -863,6 +880,7 @@ class Azure(System):
 
         On Flex Consumption plans, updates instance memory, per-instance HTTP
         concurrency, and always-ready settings via `az functionapp scale config`.
+        Applies timeout through the host.json application-setting override.
         On legacy Consumption plans, memory and timeout are fixed by the platform.
 
         Args:
@@ -872,7 +890,18 @@ class Azure(System):
         if self.config.is_flex_consumption:
             resolved_memory = self._resolve_flex_memory(code_package.benchmark_config.memory)
             self._apply_flex_scale_config(function, code_package, resolved_memory)
+            timeout = code_package.benchmark_config.timeout
+            self.update_envs(
+                function,
+                code_package,
+                {
+                    "AzureFunctionsJobHost__functionTimeout": str(
+                        datetime.timedelta(seconds=timeout)
+                    )
+                },
+            )
             function.config.memory = resolved_memory
+            function.config.timeout = timeout
             return
 
         # FIXME: this does nothing currently - we don't specify timeout
