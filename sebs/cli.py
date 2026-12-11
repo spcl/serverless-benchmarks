@@ -608,7 +608,7 @@ def storage_start(storage, config, output_json, remove_containers, external_addr
     sebs.utils.global_logging()
     user_storage_config = json.load(open(config, "r"))
 
-    if storage in ["object", "all"]:
+    if storage == "object" or (storage == "all" and "object" in user_storage_config):
         storage_type_name = user_storage_config["object"]["type"]
         storage_type_enum = StorageTypes(storage_type_name)
 
@@ -629,7 +629,7 @@ def storage_start(storage, config, output_json, remove_containers, external_addr
     else:
         user_storage_config.pop("object", None)
 
-    if storage in ["nosql", "all"]:
+    if storage == "nosql" or (storage == "all" and "nosql" in user_storage_config):
         storage_type_name = user_storage_config["nosql"]["type"]
         storage_type_enum = NoSQLStorageTypes(storage_type_name)
 
