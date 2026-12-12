@@ -396,7 +396,9 @@ class Trigger(ABC, LoggingBase):
                     return member
             raise Exception("Unknown trigger type {}".format(name))
 
-    def _http_invoke(self, payload: dict, url: str, verify_ssl: bool = True) -> ExecutionResult:
+    def _http_invoke(
+        self, payload: dict, url: str, verify_ssl: bool = True, timeout: int = 0
+    ) -> ExecutionResult:
         """
         Invoke a function via HTTP request.
 
@@ -407,6 +409,7 @@ class Trigger(ABC, LoggingBase):
             payload: Dictionary containing the function input
             url: URL to invoke the function
             verify_ssl: Whether to verify SSL certificates
+            timeout: Total HTTP transfer deadline in seconds; zero preserves no deadline
 
         Returns:
             ExecutionResult: Result of the function execution
@@ -420,6 +423,7 @@ class Trigger(ABC, LoggingBase):
         c = pycurl.Curl()
         c.setopt(pycurl.HTTPHEADER, ["Content-Type: application/json"])
         c.setopt(pycurl.POST, 1)
+        c.setopt(pycurl.TIMEOUT, timeout)
         c.setopt(pycurl.URL, url)
         if not verify_ssl:
             c.setopt(pycurl.SSL_VERIFYHOST, 0)
@@ -429,11 +433,19 @@ class Trigger(ABC, LoggingBase):
 
         c.setopt(pycurl.POSTFIELDS, json.dumps(payload))
         begin = datetime.now()
-        c.perform()
-        end = datetime.now()
-        status_code = c.getinfo(pycurl.RESPONSE_CODE)
-        conn_time = c.getinfo(pycurl.PRETRANSFER_TIME)
-        receive_time = c.getinfo(pycurl.STARTTRANSFER_TIME)
+        try:
+            c.perform()
+            end = datetime.now()
+            status_code = c.getinfo(pycurl.RESPONSE_CODE)
+            conn_time = c.getinfo(pycurl.PRETRANSFER_TIME)
+            receive_time = c.getinfo(pycurl.STARTTRANSFER_TIME)
+        except pycurl.error as error:
+            raise RuntimeError(
+                "HTTP transfer failed; the remote function may still have run; "
+                f"no invocation retried: {error}"
+            ) from error
+        finally:
+            c.close()
 
         try:
             output = json.loads(data.getvalue())

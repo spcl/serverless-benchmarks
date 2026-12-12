@@ -116,7 +116,8 @@ class HTTPTrigger(AzureTrigger):
         Returns:
             ExecutionResult containing response data and timing information.
         """
-        return self._http_invoke(payload, self.url)
+        # Azure HTTP responses are limited to 230 seconds; allow transport overhead.
+        return self._http_invoke(payload, self.url, timeout=290)
 
     def async_invoke(self, payload: dict) -> concurrent.futures.Future:
         """Asynchronously invoke Azure Function via HTTP.

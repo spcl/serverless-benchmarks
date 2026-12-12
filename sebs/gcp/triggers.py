@@ -308,7 +308,8 @@ class HTTPTrigger(Trigger):
         Returns:
             ExecutionResult from the HTTP invocation
         """
-        res = self._http_invoke(payload, self.url)
+        # GCP HTTP functions allow up to 3600 seconds; allow transport overhead.
+        res = self._http_invoke(payload, self.url, timeout=3660)
         normalize_request_id(res)
         return res
 
