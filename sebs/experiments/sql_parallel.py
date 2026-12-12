@@ -247,14 +247,6 @@ class SqlParallel(Experiment):
         memory = self._settings["memory"]
         self._benchmark.benchmark_config.memory = memory
         self._function = deployment_client.get_function(self._benchmark)
-        self._function.config.memory = memory
-        deployment_client.update_function(
-            self._function,
-            self._benchmark,
-            self._benchmark.system_variant,
-            self._benchmark.container_uri if self._benchmark.system_variant.is_container else "",
-        )
-        sebs_client.cache_client.update_function(self._function)
         # Azure and GCP use their standard SeBS HTTP triggers.
         trigger_type = Trigger.TriggerType.get(native_trigger)
         triggers = self._function.triggers(trigger_type)
