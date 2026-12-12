@@ -5,6 +5,7 @@ import json
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 from threading import Lock
 
@@ -205,6 +206,55 @@ def schedule(settings):
                     {"repetition": repetition + 1, "query": query, "mode": mode, "workers": workers}
                 )
     return plan
+
+
+def reconcile_journal(directory):
+    """Recover recorded attempts without completing queries or replaying SQL."""
+    directory = Path(directory)
+    native = json.loads((directory / "invocations.json").read_text())
+    tasks = json.loads((directory / "tasks.json").read_text())
+    journal = directory / "task-journal.jsonl"
+    if not journal.exists():
+        return native
+
+    def task_key(task):
+        return task["run_id"], task["stage"], task["task"]
+
+    known = {task_key(task) for task in tasks}
+    with journal.open() as source:
+        for line in source:
+            # A killed writer may leave a partial final record. Never recover it.
+            if not line.endswith("\n"):
+                break
+            entry = json.loads(line)
+            task = entry["task"]
+            key = task_key(task)
+            if key not in known:
+                tasks.append(task)
+                known.add(key)
+            execution = entry["execution"]
+            if execution is None:
+                continue
+            invocations = native["_invocations"].setdefault(entry["function"], {})
+            request_id = execution.get("request_id")
+            if request_id:
+                invocations.setdefault(request_id, execution)
+            elif execution not in invocations.values():
+                invocations.setdefault("journal-" + json.dumps(key), execution)
+            for field, bound, compare in (
+                ("client_begin", "begin_time", min),
+                ("client_end", "end_time", max),
+            ):
+                timestamp = datetime.fromisoformat(execution["times"][field]).timestamp()
+                native[bound] = compare(native[bound], timestamp)
+
+    # Keep runs.json/status.json untouched: a response is not a validated query.
+    for name, value in (("tasks.json", tasks), ("invocations.json", native)):
+        path = directory / name
+        temporary = path.with_suffix(path.suffix + ".tmp")
+        temporary.write_text(json.dumps(value, indent=2) + "\n")
+        temporary.replace(path)
+    return native
 
 
 class SqlParallel(Experiment):
@@ -456,7 +506,7 @@ class SqlParallel(Experiment):
         """Download the provider metrics of the recorded invocations."""
         out = Path(directory) / self.name()
         results = Result.deserialize(
-            json.loads((out / "invocations.json").read_text()),
+            reconcile_journal(out),
             sebs_client.cache_client,
             sebs_client.generate_logging_handlers(logging_filename),
         )
