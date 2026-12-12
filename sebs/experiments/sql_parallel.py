@@ -224,12 +224,12 @@ class SqlParallel(Experiment):
         """Deploy 730.sql-parallel, prepare its input, and create the trigger."""
         self._settings = validate_settings(self.config.experiment_settings(self.name()))
         native_trigger = validate_provider(self._settings, deployment_client)
-        if deployment_client.name() == "aws" and self.config.architecture == "x64":
+        if deployment_client.name() == "aws":
             version = tuple(int(part) for part in str(self.config.runtime.version).split("."))
             if version < (3, 12):
                 raise ValueError(
-                    "AWS x64 sql-parallel requires Python 3.12 or newer: DuckDB 2.0.0 "
-                    "wheels require glibc 2.27+, but Lambda Python 3.11 uses glibc 2.26."
+                    "AWS sql-parallel requires Python 3.12 or newer: DuckDB 2.0.0 "
+                    "wheels require glibc 2.28+, but Lambda Python 3.11 uses glibc 2.26."
                 )
         self._out = Path(sebs_client.output_dir) / self.name()
         self._out.mkdir(parents=True, exist_ok=True)
