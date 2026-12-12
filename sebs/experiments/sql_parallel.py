@@ -237,6 +237,9 @@ def reconcile_journal(directory):
                 continue
             invocations = native["_invocations"].setdefault(entry["function"], {})
             request_id = execution.get("request_id")
+            already_saved = (
+                request_id in invocations if request_id else execution in invocations.values()
+            )
             if request_id:
                 invocations.setdefault(request_id, execution)
             elif execution not in invocations.values():
@@ -245,7 +248,19 @@ def reconcile_journal(directory):
                 ("client_begin", "begin_time", min),
                 ("client_end", "end_time", max),
             ):
-                timestamp = datetime.fromisoformat(execution["times"][field]).timestamp()
+                timestamp = entry.get("epoch_times", {}).get(field)
+                if timestamp is None:
+                    # Old snapshots already include their recorded invocations' time range.
+                    if already_saved:
+                        continue
+                    recorded = datetime.fromisoformat(execution["times"][field])
+                    if recorded.tzinfo is None:
+                        raise ValueError(
+                            "Cannot recover the metrics window from a legacy journal with "
+                            "timezone-naive timestamps. Supply epoch_times using the benchmark "
+                            "machine's original timezone; do not infer it from this machine."
+                        )
+                    timestamp = recorded.timestamp()
                 native[bound] = compare(native[bound], timestamp)
 
     # Keep runs.json/status.json untouched: a response is not a validated query.
@@ -332,6 +347,15 @@ class SqlParallel(Experiment):
             "task": record,
             "function": self._function.name,
             "execution": json.loads(serialize(execution)) if execution is not None else None,
+            # Convert while still on the benchmark machine, not during later processing.
+            "epoch_times": (
+                {
+                    "client_begin": execution.times.client_begin.timestamp(),
+                    "client_end": execution.times.client_end.timestamp(),
+                }
+                if execution is not None
+                else {}
+            ),
         }
         with (self._out / "task-journal.jsonl").open("a") as journal:
             journal.write(json.dumps(entry, separators=(",", ":")) + "\n")
