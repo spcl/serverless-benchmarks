@@ -62,6 +62,16 @@ from sebs.faas.config import Resources
 from sebs.sebs_types import Language
 
 
+def _format_function_timeout(seconds: int) -> str:
+    """Format whole seconds as an invariant .NET TimeSpan without whitespace."""
+    days, remainder = divmod(abs(seconds), 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, seconds_part = divmod(remainder, 60)
+    day_prefix = f"{days}." if days else ""
+    sign = "-" if seconds < 0 else ""
+    return f"{sign}{day_prefix}{hours:02d}:{minutes:02d}:{seconds_part:02d}"
+
+
 class Azure(System):
     """Azure serverless platform implementation.
 
@@ -507,7 +517,7 @@ class Azure(System):
             ),
             None,
         )
-        if applied_timeout != str(datetime.timedelta(seconds=new_timeout)):
+        if applied_timeout != _format_function_timeout(new_timeout):
             changed = True
 
         flex = self.config.flex_consumption
@@ -894,11 +904,7 @@ class Azure(System):
             self.update_envs(
                 function,
                 code_package,
-                {
-                    "AzureFunctionsJobHost__functionTimeout": str(
-                        datetime.timedelta(seconds=timeout)
-                    )
-                },
+                {"AzureFunctionsJobHost__functionTimeout": _format_function_timeout(timeout)},
             )
             function.config.memory = resolved_memory
             function.config.timeout = timeout
