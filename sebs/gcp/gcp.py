@@ -2785,6 +2785,15 @@ class GCP(System):
             )
             envs["NOSQL_STORAGE_DATABASE"] = db
 
+        # HMAC keys let benchmarks read Cloud Storage through S3-compatible clients, e.g., DuckDB.
+        hmac_key_id = os.environ.get("GCS_HMAC_KEY_ID")
+        hmac_secret = os.environ.get("GCS_HMAC_SECRET")
+        if code_package.uses_storage and (hmac_key_id or hmac_secret):
+            if not (hmac_key_id and hmac_secret):
+                raise RuntimeError("Set both GCS_HMAC_KEY_ID and GCS_HMAC_SECRET, or neither.")
+            envs["GCS_HMAC_KEY_ID"] = hmac_key_id
+            envs["GCS_HMAC_SECRET"] = hmac_secret
+
         return envs
 
     def update_function_configuration(

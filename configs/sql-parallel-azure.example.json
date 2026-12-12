@@ -1,0 +1,58 @@
+{
+  "experiments": {
+    "deployment": "azure",
+    "update_code": true,
+    "update_storage": false,
+    "download_results": false,
+    "architecture": "x64",
+    "system_variant": "package",
+    "runtime": {
+      "language": "python",
+      "version": "3.12"
+    },
+    "type": "sql-parallel",
+    "benchmark-inputs": {
+      "730.sql-parallel": {
+        "queries": [
+          "q6"
+        ],
+        "access_mode": "azure"
+      }
+    },
+    "sql-parallel": {
+      "queries": [
+        "q6"
+      ],
+      "input-size": "small",
+      "workers": [
+        1,
+        2,
+        4,
+        8,
+        16,
+        32
+      ],
+      "repetitions": 3,
+      "memory": 4096,
+      "threads": 2,
+      "duckdb-memory-mb": 1536,
+      "profile": false,
+      "access-mode": "azure"
+    }
+  },
+  "deployment": {
+    "name": "azure",
+    "azure": {
+      "region": "swedencentral",
+      "credentials": {
+        "subscription_id": "REPLACE-WITH-SUBSCRIPTION-UUID"
+      },
+      "plan": "flex-consumption",
+      "flex-consumption": {
+        "maximum-instance-count": 40,
+        "always-ready-instances": 0,
+        "per-instance-concurrency": 1
+      }
+    }
+  }
+}

@@ -47,7 +47,7 @@ from sebs.azure.blob_storage import BlobStorage
 from sebs.azure.cli import AzureCLI
 from sebs.azure.cosmosdb import CosmosDB
 from sebs.azure.function import AzureFunction
-from sebs.azure.config import AzureConfig, AzureResources
+from sebs.azure.config import AzureConfig, AzureResources, FLEX_INSTANCE_MEMORY_SIZES
 from sebs.azure.system_resources import AzureSystemResources
 from sebs.azure.triggers import AzureTrigger, HTTPTrigger
 from sebs.faas.function import Trigger
@@ -60,6 +60,16 @@ from sebs.faas.function import Function, FunctionConfig, ExecutionResult
 from sebs.faas.system import System
 from sebs.faas.config import Resources
 from sebs.sebs_types import Language
+
+
+def _format_function_timeout(seconds: int) -> str:
+    """Format whole seconds as an invariant .NET TimeSpan without whitespace."""
+    days, remainder = divmod(abs(seconds), 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, seconds_part = divmod(remainder, 60)
+    day_prefix = f"{days}." if days else ""
+    sign = "-" if seconds < 0 else ""
+    return f"{sign}{day_prefix}{hours:02d}:{minutes:02d}:{seconds_part:02d}"
 
 
 class Azure(System):
@@ -423,6 +433,176 @@ class Azure(System):
             raise last_error
         raise RuntimeError("Unexpected state in retry logic")
 
+    def _resolve_flex_memory(self, requested_mb: int, warn: bool = True) -> int:
+        """Resolve requested memory in MB to a valid Azure Flex Consumption tier.
+
+        Azure Flex Consumption supports 512, 2048, and 4096 MB instance sizes.
+        Exact matches are returned as-is; other values snap upward to the next
+        supported tier (or cap at 4096 MB) with a warning.
+
+        Args:
+            requested_mb: Requested memory size in MB
+            warn: Whether to log a warning when snapping to a supported tier
+
+        Returns:
+            Supported Flex Consumption instance memory size in MB.
+        """
+        if requested_mb in FLEX_INSTANCE_MEMORY_SIZES:
+            return requested_mb
+        for tier in FLEX_INSTANCE_MEMORY_SIZES:
+            if tier >= requested_mb:
+                if warn:
+                    self.logging.warning(
+                        f"Azure Flex Consumption supports {FLEX_INSTANCE_MEMORY_SIZES} MB; "
+                        f"rounding requested {requested_mb} MB up to {tier} MB."
+                    )
+                return tier
+        max_tier = FLEX_INSTANCE_MEMORY_SIZES[-1]
+        if warn:
+            self.logging.warning(
+                f"Azure Flex Consumption supports {FLEX_INSTANCE_MEMORY_SIZES} MB; "
+                f"clamping requested {requested_mb} MB to {max_tier} MB."
+            )
+        return max_tier
+
+    def is_configuration_changed(self, cached_function: Function, benchmark: Benchmark) -> bool:
+        """Check whether a cached Azure function's configuration needs updating.
+
+        On Flex Consumption plans, compares cached memory and timeout plus the
+        live scale configuration. Memory is resolved to a supported Flex tier
+        so snapped sizes do not trigger redundant updates.
+
+        Args:
+            cached_function: Existing cached function instance
+            benchmark: Benchmark with requested configuration
+
+        Returns:
+            True if configuration has changed, False otherwise.
+        """
+        if not self.config.is_flex_consumption:
+            return super().is_configuration_changed(cached_function, benchmark)
+
+        changed = False
+        new_memory = self._resolve_flex_memory(benchmark.benchmark_config.memory, warn=False)
+        if new_memory != cached_function.config.memory:
+            self.logging.info(
+                f"Updating function configuration due to changed attribute memory: "
+                f"cached function has value {cached_function.config.memory} "
+                f"whereas {new_memory} has been requested."
+            )
+            cached_function.config.memory = new_memory
+            changed = True
+
+        new_timeout = benchmark.benchmark_config.timeout
+        if new_timeout != cached_function.config.timeout:
+            self.logging.info(
+                f"Updating function configuration due to changed attribute timeout: "
+                f"cached function has value {cached_function.config.timeout} "
+                f"whereas {new_timeout} has been requested."
+            )
+            changed = True
+
+        resource_group = self.config.resources.resource_group(self.cli_instance)
+        settings = json.loads(
+            self.cli_instance.execute(
+                f"az functionapp config appsettings list --resource-group {resource_group} "
+                f"--name {cached_function.name}"
+            ).decode("utf-8")
+        )
+        applied_timeout = next(
+            (
+                item["value"]
+                for item in settings
+                if item["name"] == "AzureFunctionsJobHost__functionTimeout"
+            ),
+            None,
+        )
+        if applied_timeout != _format_function_timeout(new_timeout):
+            changed = True
+
+        flex = self.config.flex_consumption
+        scale = self._get_flex_scale_config(cached_function)
+        http = (scale.get("triggers") or {}).get("http") or {}
+        always_ready = next(
+            (
+                item["instanceCount"]
+                for item in scale.get("alwaysReady") or []
+                if item["name"] == "http"
+            ),
+            0,
+        )
+        if (
+            scale.get("maximumInstanceCount") != flex.maximum_instance_count
+            or always_ready != flex.always_ready_instances
+            or (
+                flex.per_instance_concurrency is not None
+                and http.get("perInstanceConcurrency") != flex.per_instance_concurrency
+            )
+        ):
+            self.logging.info("Updating changed Flex Consumption scale settings.")
+            changed = True
+
+        return changed
+
+    def _get_flex_scale_config(self, function: Function) -> Dict:
+        """Read the applied scale configuration without relying on cached defaults."""
+        resource_group = self.config.resources.resource_group(self.cli_instance)
+        raw = self.cli_instance.execute(
+            f"az functionapp scale config show --resource-group {resource_group} "
+            f"--name {function.name}"
+        )
+        return json.loads(raw.decode("utf-8"))
+
+    def _apply_flex_scale_config(
+        self, function: Function, code_package: Benchmark, memory_mb: int
+    ) -> None:
+        """Apply Flex Consumption scale, memory, and HTTP concurrency settings.
+
+        Args:
+            function: Azure Function instance to configure
+            code_package: Benchmark package providing runtime language metadata
+            memory_mb: Validated Flex Consumption instance memory in MB
+        """
+        resource_group = self.config.resources.resource_group(self.cli_instance)
+        flex = self.config.flex_consumption
+
+        self.cli_instance.execute(
+            f"az functionapp scale config set --resource-group {resource_group} "
+            f"--name {function.name} --instance-memory {memory_mb} "
+            f"--maximum-instance-count {flex.maximum_instance_count}"
+        )
+
+        if flex.per_instance_concurrency is not None:
+            concurrency = flex.per_instance_concurrency
+            self.cli_instance.execute(
+                f"az functionapp scale config set --resource-group {resource_group} "
+                f"--name {function.name} --trigger-type http "
+                f"--trigger-settings perInstanceConcurrency={concurrency}"
+            )
+            if code_package.language == Language.PYTHON:
+                threads = max(concurrency, 4) if concurrency > 1 else 1
+                self.update_envs(
+                    function,
+                    code_package,
+                    {"PYTHON_THREADPOOL_THREAD_COUNT": str(threads)},
+                )
+
+        if flex.always_ready_instances > 0:
+            self.cli_instance.execute(
+                f"az functionapp scale config always-ready set "
+                f"--resource-group {resource_group} --name {function.name} "
+                f"--settings http={flex.always_ready_instances}"
+            )
+        elif any(
+            item["name"] == "http"
+            for item in self._get_flex_scale_config(function).get("alwaysReady") or []
+        ):
+            self.cli_instance.execute(
+                f"az functionapp scale config always-ready delete "
+                f"--resource-group {resource_group} --name {function.name} "
+                "--setting-names http"
+            )
+
     def publish_function(
         self,
         function: Function,
@@ -432,8 +612,10 @@ class Azure(System):
     ) -> str:
         """Publish function code to Azure Functions.
 
-        Deploys the packaged function code to Azure Functions using the
-        Azure Functions CLI tools. Handles retries with exponential backoff
+        Deploys the packaged function code to Azure Functions. Legacy Consumption
+        apps publish via Azure Functions Core Tools (`func azure functionapp publish`),
+        while Flex Consumption apps deploy the packaged zip via `az functionapp
+        deployment source config-zip`. Handles retries with exponential backoff
         and jitter for transient errors. This is useful to handle delays in
         Azure cache updates and service availability issues.
 
@@ -450,6 +632,46 @@ class Azure(System):
             RuntimeError: If function publication fails or URL cannot be found.
         """
         self.logging.info("Attempting publish of function {}".format(function.name))
+
+        if self.config.is_flex_consumption:
+            resource_group = self.config.resources.resource_group(self.cli_instance)
+            zip_path = os.path.join(container_dest, f"{code_package.benchmark}.zip")
+            deploy_cmd = (
+                f"az functionapp deployment source config-zip "
+                f"--resource-group {resource_group} --name {function.name} "
+                f"--src {zip_path} --build-remote false --timeout 300"
+            )
+            if repeat_on_failure:
+                ret = self._execute_cli_with_retry(deploy_cmd)
+            else:
+                ret = self.cli_instance.execute(deploy_cmd)
+            self.logging.debug(
+                f"Flex Consumption zip deploy of {function.name}, ret {ret.decode('utf-8')}"
+            )
+
+            show_cmd = (
+                f"az functionapp show --name {function.name} "
+                f"--resource-group {resource_group} --only-show-errors"
+            )
+            show_ret = (
+                self._execute_cli_with_retry(show_cmd)
+                if repeat_on_failure
+                else self.cli_instance.execute(show_cmd)
+            )
+            try:
+                app_info = json.loads(show_ret.decode("utf-8"))
+            except json.decoder.JSONDecodeError:
+                raise RuntimeError(
+                    f"Couldn't parse function app metadata from {show_ret.decode('utf-8')}"
+                )
+            host = app_info.get("defaultHostName") or app_info.get("properties", {}).get(
+                "defaultHostName"
+            )
+            if not host:
+                raise RuntimeError(
+                    f"Couldn't find defaultHostName for {function.name} in {app_info}"
+                )
+            return f"https://{host}/api/handler"
 
         publish_cmd = (
             f"bash -c 'cd {container_dest} "
@@ -538,6 +760,9 @@ class Azure(System):
         container_dest = self._mount_function_code(code_package)
         function_url = self.publish_function(function, code_package, container_dest, True)
 
+        if self.config.is_flex_consumption:
+            self.update_function_configuration(function, code_package)
+
         # Avoid duplication of HTTP trigger
         found_trigger = False
         for trigger in function.triggers_all():
@@ -615,7 +840,13 @@ class Azure(System):
 
                     # Ignore vars set automatically by Azure
                     found = False
-                    for prefix in ["FUNCTIONS_", "WEBSITE_", "APPINSIGHTS_", "Azure"]:
+                    for prefix in [
+                        "FUNCTIONS_",
+                        "WEBSITE_",
+                        "APPINSIGHTS_",
+                        "Azure",
+                        "DEPLOYMENT_STORAGE_",
+                    ]:
                         if env["name"].startswith(prefix):
                             found = True
                             break
@@ -657,20 +888,35 @@ class Azure(System):
     def update_function_configuration(self, function: Function, code_package: Benchmark) -> None:
         """Update Azure Function configuration.
 
-        Currently not implemented for Azure Functions as memory and timeout
-        configuration is handled at the consumption plan level.
+        On Flex Consumption plans, updates instance memory, per-instance HTTP
+        concurrency, and always-ready settings via `az functionapp scale config`.
+        Applies timeout through the host.json application-setting override.
+        On legacy Consumption plans, memory and timeout are fixed by the platform.
 
         Args:
             function: Function instance to configure
             code_package: Benchmark code package with requirements
         """
+        if self.config.is_flex_consumption:
+            resolved_memory = self._resolve_flex_memory(code_package.benchmark_config.memory)
+            self._apply_flex_scale_config(function, code_package, resolved_memory)
+            timeout = code_package.benchmark_config.timeout
+            self.update_envs(
+                function,
+                code_package,
+                {"AzureFunctionsJobHost__functionTimeout": _format_function_timeout(timeout)},
+            )
+            function.config.memory = resolved_memory
+            function.config.timeout = timeout
+            return
+
         # FIXME: this does nothing currently - we don't specify timeout
         self.logging.warning(
             "Updating function's memory and timeout configuration is not supported."
         )
 
     def delete_function(self, func_name: str, function: Dict) -> None:
-        """Delete an Azure Function App and its associated storage account.
+        """Delete an Azure Function App and dedicated storage, preserving shared data.
 
         Args:
             func_name: Name of the Azure Function App to delete
@@ -692,6 +938,15 @@ class Azure(System):
         except RuntimeError as e:
             self.logging.error(f"Failed to delete the function app {func_name}!")
             raise e
+
+        # Protect shared data even if an older cache recorded it as function storage.
+        shared_storage = self.config.resources.serialize().get("data_storage_account", {})
+        if function_obj.function_storage.account_name == shared_storage.get("account_name"):
+            self.logging.info(
+                "Preserving shared benchmark data storage account "
+                f"{function_obj.function_storage.account_name}"
+            )
+            return
 
         self.logging.info(
             f"Deleting storage account {function_obj.function_storage.account_name} "
@@ -774,6 +1029,7 @@ class Azure(System):
         Raises:
             NotImplementedError: If container deployment is requested.
             RuntimeError: If function creation fails.
+            ValueError: If an existing app's storage account cannot be identified.
         """
 
         if system_variant.is_container:
@@ -797,14 +1053,23 @@ class Azure(System):
             "runtime_version": language_runtime,
         }
 
-        # check if function does not exist
-        # no API to verify existence
+        # Check whether the function app already exists.
+        function_storage_account: Optional[AzureResources.Storage] = None
         try:
+            self.cli_instance.execute(
+                (
+                    " az functionapp show "
+                    " --resource-group {resource_group} "
+                    " --name {func_name} "
+                    " --only-show-errors "
+                ).format(**config)
+            )
             ret = self.cli_instance.execute(
                 (
                     " az functionapp config appsettings list "
                     " --resource-group {resource_group} "
                     " --name {func_name} "
+                    " --only-show-errors "
                 ).format(**config)
             )
             for setting in json.loads(ret.decode()):
@@ -815,23 +1080,52 @@ class Azure(System):
                     function_storage_account = AzureResources.Storage.from_cache(
                         account_name, connection_string
                     )
+                elif (
+                    setting["name"] == "AzureWebJobsStorage__accountName"
+                    and function_storage_account is None
+                ):
+                    function_storage_account = AzureResources.Storage.from_allocation(
+                        setting["value"], self.cli_instance
+                    )
+            if function_storage_account is None:
+                raise ValueError(
+                    f"Cannot identify the storage account of existing function app {func_name}; "
+                    "refusing to substitute the shared benchmark data account."
+                )
             self.logging.info("Azure: Selected {} function app".format(func_name))
         except RuntimeError:
             function_storage_account = self.config.resources.add_storage_account(self.cli_instance)
             config["storage_account"] = function_storage_account.account_name
-            # FIXME: only Linux type is supported
+            if self.config.is_flex_consumption:
+                flex = self.config.flex_consumption
+                instance_memory = self._resolve_flex_memory(function_cfg.memory)
+                function_cfg.memory = instance_memory
+                create_cmd = (
+                    " az functionapp create --resource-group {resource_group} "
+                    " --flexconsumption-location {region} "
+                    " --runtime {runtime} --runtime-version {runtime_version} "
+                    " --name {func_name} --storage-account {storage_account} "
+                    " --functions-version 4 "
+                    " --instance-memory {instance_memory} "
+                    " --maximum-instance-count {maximum_instance_count} "
+                ).format(
+                    instance_memory=instance_memory,
+                    maximum_instance_count=flex.maximum_instance_count,
+                    **config,
+                )
+            else:
+                # FIXME: only Linux type is supported
+                create_cmd = (
+                    " az functionapp create --resource-group {resource_group} "
+                    " --os-type Linux --consumption-plan-location {region} "
+                    " --runtime {runtime} --runtime-version {runtime_version} "
+                    " --name {func_name} --storage-account {storage_account}"
+                    " --functions-version 4 "
+                ).format(**config)
             while True:
                 try:
                     # create function app
-                    ret = self.cli_instance.execute(
-                        (
-                            " az functionapp create --resource-group {resource_group} "
-                            " --os-type Linux --consumption-plan-location {region} "
-                            " --runtime {runtime} --runtime-version {runtime_version} "
-                            " --name {func_name} --storage-account {storage_account}"
-                            " --functions-version 4 "
-                        ).format(**config)
-                    )
+                    ret = self.cli_instance.execute(create_cmd)
                     self.logging.debug(f"Function app {func_name}, ret {ret.decode('utf-8')}")
                     self.logging.info("Azure: Created function app {}".format(func_name))
                     break

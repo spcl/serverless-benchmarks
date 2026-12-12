@@ -15,7 +15,9 @@ import concurrent.futures
 import datetime
 import json
 from enum import Enum
-from typing import Dict, Optional  # noqa
+from typing import Any, Dict, Optional  # noqa
+
+from botocore.config import Config
 
 from sebs.aws.aws import AWS
 from sebs.aws.config import FunctionURLAuthType
@@ -50,7 +52,10 @@ class LibraryTrigger(Trigger):
         """
         super().__init__()
         self.name = fname
-        self._deployment_client = deployment_client
+        self._deployment_client: Optional[AWS] = None
+        self._invoke_client: Optional[Any] = None
+        if deployment_client is not None:
+            self.deployment_client = deployment_client
 
     @staticmethod
     def typename() -> str:
@@ -81,7 +86,19 @@ class LibraryTrigger(Trigger):
         Args:
             deployment_client: AWS deployment client to set
         """
+        # Build before invocation threads start: Sessions are not thread-safe, clients are.
+        # Cover Lambda's 900-second maximum without retrying uncertain invocations.
+        client = deployment_client.session.client(
+            "lambda",
+            region_name=deployment_client.config.region,
+            config=Config(
+                connect_timeout=10,
+                read_timeout=960,
+                retries={"total_max_attempts": 1},
+            ),
+        )
         self._deployment_client = deployment_client
+        self._invoke_client = client
 
     @staticmethod
     def trigger_type() -> Trigger.TriggerType:
@@ -107,7 +124,8 @@ class LibraryTrigger(Trigger):
         self.logging.debug(f"Invoke function {self.name}")
 
         serialized_payload = json.dumps(payload).encode("utf-8")
-        client = self.deployment_client.get_lambda_client()
+        client = self._invoke_client
+        assert client is not None, "Attach a deployment client before invoking the trigger"
         begin = datetime.datetime.now()
         ret = client.invoke(FunctionName=self.name, Payload=serialized_payload, LogType="Tail")
         end = datetime.datetime.now()

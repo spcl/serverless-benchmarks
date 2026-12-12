@@ -1,0 +1,78 @@
+{
+  "experiments": {
+    "deployment": "gcp",
+    "update_code": true,
+    "update_storage": false,
+    "download_results": false,
+    "architecture": "x64",
+    "system_variant": "function-gen2",
+    "runtime": {
+      "language": "python",
+      "version": "3.12"
+    },
+    "type": "sql-parallel",
+    "benchmark-inputs": {
+      "730.sql-parallel": {
+        "queries": [
+          "q6"
+        ],
+        "access_mode": "httpfs"
+      }
+    },
+    "sql-parallel": {
+      "queries": [
+        "q6"
+      ],
+      "input-size": "small",
+      "workers": [
+        1,
+        2,
+        4,
+        8,
+        16,
+        32
+      ],
+      "repetitions": 3,
+      "memory": 4096,
+      "threads": 2,
+      "duckdb-memory-mb": 1536,
+      "profile": false,
+      "access-mode": "httpfs"
+    }
+  },
+  "deployment": {
+    "name": "gcp",
+    "gcp": {
+      "region": "europe-west1",
+      "project_name": "REPLACE-project-id",
+      "credentials": "",
+      "configuration": {
+        "function-gen1": {
+          "min-instances": 0,
+          "max-instances": 20
+        },
+        "function-gen2": {
+          "vcpus": 2,
+          "gcp-concurrency": 1,
+          "worker-concurrency": 1,
+          "worker-threads": 2,
+          "min-instances": 0,
+          "max-instances": 40,
+          "cpu-boost": false,
+          "cpu-throttle": true
+        },
+        "container": {
+          "environment": "gen2",
+          "vcpus": 1,
+          "gcp-concurrency": 80,
+          "worker-concurrency": 1,
+          "worker-threads": 8,
+          "min-instances": 0,
+          "max-instances": 20,
+          "cpu-boost": false,
+          "cpu-throttle": true
+        }
+      }
+    }
+  }
+}
